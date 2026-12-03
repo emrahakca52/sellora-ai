@@ -140,6 +140,48 @@ async function route(req, res) {
     } catch (e) { return out(res, e.status || 503, { error: e.message }); }
   }
 
+  if (req.method === "GET" && url.pathname === "/api/etsy/shipping-profiles") {
+    try {
+      const shopId = url.searchParams.get("shopId");
+      if (!shopId || !/^\\d+$/.test(shopId)) return out(res, 400, { error: "Etsy shopId gerekli." });
+      const data = await etsyRequest(`https://api.etsy.com/v3/application/shops/${shopId}/shipping-profiles`);
+      return out(res, 200, data);
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/etsy/readiness-states") {
+    try {
+      const data = await etsyRequest("https://api.etsy.com/v3/application/shipping/readiness-state-definitions");
+      return out(res, 200, data);
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/etsy/listings/draft") {
+    try {
+      const body = await readBody(req, 200000);
+      const shopId = String(body.shopId || "");
+      const title = String(body.title || "").trim().slice(0, 140);
+      const description = String(body.description || "").trim();
+      const price = Number(body.price);
+      const quantity = Math.max(1, Math.min(999, Number(body.quantity || 1)));
+      const taxonomyId = Number(body.taxonomyId);
+      const shippingProfileId = Number(body.shippingProfileId);
+      const readinessStateId = Number(body.readinessStateId);
+      if (!/^\\d+$/.test(shopId) || !title || !description || !Number.isFinite(price) || price <= 0 || !Number.isInteger(taxonomyId) || taxonomyId <= 0 || !Number.isInteger(shippingProfileId) || shippingProfileId <= 0 || !Number.isInteger(readinessStateId) || readinessStateId <= 0)
+        return out(res, 400, { error: "shopId, title, description, price, taxonomyId, shippingProfileId ve readinessStateId zorunlu." });
+      const payload = new URLSearchParams({
+        quantity: String(quantity), title, description, price: String(price),
+        who_made: "i_did", when_made: "made_to_order",
+        taxonomy_id: String(taxonomyId), shipping_profile_id: String(shippingProfileId),
+        readiness_state_id: String(readinessStateId), is_supply: "false", type: "physical"
+      });
+      const created = await etsyRequest(`https://api.etsy.com/v3/application/shops/${shopId}/listings`, {
+        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: payload.toString()
+      });
+      return out(res, 201, { listing: created, state: "draft", note: "Etsy ilanı taslak olarak oluşturuldu; yayınlanmadı." });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
   if (req.method === "GET" && url.pathname === "/api/etsy/shop") {
     try {
       const userId = etsyOAuth.userId || String(process.env.ETSY_ACCESS_TOKEN || "").split(".")[0];
