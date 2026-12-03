@@ -68,7 +68,7 @@ $('#autoDesign').addEventListener('click',async()=>{
  try{
   const data=await api('/api/design/generate-and-upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({theme:'scenic'})});
   const id=data.upload&&data.upload.id;
-  message.textContent=id?'Tasarım Printify’a yüklendi. Görsel kodu: '+id+'. Ürün henüz oluşturulmadı.':'Printify yanıt verdi ancak görsel kodu dönmedi.';
+  latestUploadId=id||null;$('#createProduct').disabled=!latestUploadId;message.textContent=id?'Tasarım Printify’a yüklendi. Ürün taslağı oluşturulabilir.':'Printify yanıt verdi ancak görsel kodu dönmedi.';
  }catch(e){message.textContent='İşlem tamamlanamadı: '+e.message;}
  finally{button.disabled=false;}
 });
