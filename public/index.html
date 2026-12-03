@@ -15,6 +15,12 @@
     <p id="autoDesignStatus" class="muted">Henüz işlem başlatılmadı.</p>
   </section>
   <section class="card">
+    <h2>Ürün maliyet kontrolü</h2>
+    <p class="muted">Printify sağlayıcılarını tarar; üretim maliyeti ve Türkiye kargo verisini doğrular. Ürün oluşturmaz.</p>
+    <button id="preflight" style="width:100%">Printify maliyetlerini kontrol et</button>
+    <pre id="preflightResult" class="muted"></pre>
+  </section>
+  <section class="card">
     <h2>Sonraki aşama</h2>
     <p class="muted">Tasarım yüklendikten sonra uygun ürün, baskı maliyeti ve Etsy taslağı hazırlama adımları Sellora tarafından yönetilecek. Bu aşamalar tamamlanmadan satışa hazır olduğunu göstermeyeceğiz.</p>
     <p id="status" class="muted">Bağlantı durumu kontrol ediliyor…</p>
@@ -32,6 +38,14 @@ $('#loginButton').addEventListener('click',async()=>{
  const button=$('#loginButton'), message=$('#loginStatus');button.disabled=true;message.textContent='Kontrol ediliyor…';
  try{await api('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:$('#loginPassword').value})});$('#loginPassword').value='';message.textContent='Giriş başarılı. Artık tasarım hazırlayabilirsin.';}
  catch(e){message.textContent=e.message;}
+ finally{button.disabled=false;}
+});
+$('#preflight').addEventListener('click',async()=>{
+ const button=$('#preflight'),result=$('#preflightResult');button.disabled=true;result.textContent='Printify katalog ve Türkiye kargo verileri sorgulanıyor…';
+ try{
+  const data=await api('/api/printify/catalog/preflight?blueprintId=5&country=TR');
+  result.textContent=JSON.stringify(data,null,2);
+ }catch(e){result.textContent='Kontrol tamamlanamadı: '+e.message;}
  finally{button.disabled=false;}
 });
 $('#autoDesign').addEventListener('click',async()=>{
