@@ -83,6 +83,14 @@ async function route(req, res) {
   if (req.method === "GET" && url.pathname === "/api/status") {
     return out(res, 200, {
       shop: "EmayStudio52", draftCount: drafts.length, publishingEnabled: false,
+      configuration: {
+        adminKeyConfigured: !!process.env.ADMIN_API_KEY,
+        etsyApiKeyConfigured: !!process.env.ETSY_API_KEY,
+        etsySharedSecretConfigured: !!process.env.ETSY_SHARED_SECRET,
+        etsyRedirectUriConfigured: !!process.env.ETSY_REDIRECT_URI,
+        etsyRedirectUri: process.env.ETSY_REDIRECT_URI || null,
+        oauthSessionActive: !!(etsyOAuth.state && etsyOAuth.verifier)
+      },
       integrations: {
         etsy: !!(process.env.ETSY_API_KEY && process.env.ETSY_SHARED_SECRET && (process.env.ETSY_ACCESS_TOKEN || etsyOAuth.accessToken)),
         printify: !!process.env.PRINTIFY_API_TOKEN,
