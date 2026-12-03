@@ -187,7 +187,7 @@ async function route(req, res) {
       const userId = etsyOAuth.userId || String(process.env.ETSY_ACCESS_TOKEN || "").split(".")[0];
       if (!userId) return out(res, 502, { error: "Etsy kullanıcı kimliği alınamadı." });
       const shops = await etsyRequest(`https://api.etsy.com/v3/application/users/${userId}/shops`);
-      return out(res, 200, { user: me, shops });
+      return out(res, 200, { userId, shops });
     } catch (e) { return out(res, e.status || 502, { error: e.message }); }
   }
 
