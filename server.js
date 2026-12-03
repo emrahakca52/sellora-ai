@@ -140,6 +140,58 @@ async function route(req, res) {
     } catch (e) { return out(res, e.status || 503, { error: e.message }); }
   }
 
+  if (req.method === "GET" && url.pathname === "/api/etsy/receipts") {
+    try {
+      const shopId = url.searchParams.get("shopId");
+      if (!shopId || !/^\\d+$/.test(shopId)) return out(res, 400, { error: "Etsy shopId gerekli." });
+      const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 25)));
+      const receipts = await etsyRequest(`https://openapi.etsy.com/v3/application/shops/${shopId}/receipts?limit=${limit}&was_shipped=false`);
+      return out(res, 200, receipts);
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/printify/orders") {
+    try {
+      const body = await readBody(req, 100000);
+      const shopId = String(body.shopId || "");
+      const externalId = String(body.externalId || "").slice(0, 100);
+      const lineItems = Array.isArray(body.line_items) ? body.line_items : [];
+      const address = body.address_to;
+      if (!/^\\d+$/.test(shopId) || !externalId || !lineItems.length || !address || !address.first_name || !address.address1 || !address.city || !address.country || !address.zip)
+        return out(res, 400, { error: "Printify shopId, externalId, line_items ve eksiksiz teslimat adresi gerekli." });
+      const order = await upstream(`https://api.printify.com/v1/shops/${shopId}/orders.json`, {
+        method: "POST", headers: { ...printifyHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ external_id: externalId, label: String(body.label || externalId), line_items: lineItems, shipping_method: Number(body.shipping_method || 1), send_shipping_notification: false, address_to: address })
+      });
+      return out(res, 201, { order, note: "Printify siparişi oluşturuldu. Üretime gönderme ayrıca onaylanmalıdır." });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/printify/orders/send-to-production") {
+    try {
+      const body = await readBody(req);
+      const shopId = String(body.shopId || ""), orderId = String(body.orderId || "");
+      if (!/^\\d+$/.test(shopId) || !orderId) return out(res, 400, { error: "shopId ve orderId gerekli." });
+      const result = await upstream(`https://api.printify.com/v1/shops/${shopId}/orders/${encodeURIComponent(orderId)}/send_to_production.json`, { method: "POST", headers: printifyHeaders() });
+      return out(res, 200, { result });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/etsy/receipts/tracking") {
+    try {
+      const body = await readBody(req);
+      const shopId = String(body.shopId || ""), receiptId = String(body.receiptId || "");
+      const trackingCode = String(body.trackingCode || ""), carrierName = String(body.carrierName || "");
+      if (!/^\\d+$/.test(shopId) || !/^\\d+$/.test(receiptId) || !trackingCode || !carrierName)
+        return out(res, 400, { error: "shopId, receiptId, trackingCode ve carrierName gerekli." });
+      const result = await etsyRequest(`https://openapi.etsy.com/v3/application/shops/${shopId}/receipts/${receiptId}/tracking`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tracking_code: trackingCode, carrier_name: carrierName, send_bcc: false })
+      });
+      return out(res, 200, { result });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
   if (req.method === "GET" && url.pathname === "/api/etsy/shipping-profiles") {
     try {
       const shopId = url.searchParams.get("shopId");
