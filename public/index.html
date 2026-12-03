@@ -1,1 +1,77 @@
-<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sellora AI</title><style>body{margin:0;background:#0d1324;color:#f5f5fa;font:16px system-ui;padding:28px}main{max-width:900px;margin:auto}.card{background:#18233b;border:1px solid #35415d;border-radius:14px;padding:20px;margin:16px 0}input,textarea{display:block;width:100%;box-sizing:border-box;margin:8px 0 14px;padding:12px;border-radius:8px;border:1px solid #47536d;background:#10192c;color:white}button{padding:12px 18px;background:#b8a1ff;border:0;border-radius:8px;font-weight:bold}.muted{color:#aebbd1}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}@media(max-width:650px){.grid{grid-template-columns:1fr 1fr}}</style><main><p class="muted">SELLORA AI · EMAYSTUDIO52</p><h1>Mağaza kontrol paneli</h1><p class="muted">İlan taslağı · maliyet ve fiyat önerisi · bağlantı durumu</p><div class="card"><h2>Entegrasyon durumu</h2><div id="status">Yükleniyor…</div></div><div class="card"><h2>Ürün ilan taslağı</h2><p class="muted">Bu sürüm Etsy'de otomatik yayın yapmaz; taslaklar inceleme içindir.</p><form id="f"><label>Yönetici API anahtarı<input id="key" type="password" required></label><label>İlan başlığı<input name="title" required maxlength="140"></label><label>Ürün / tasarım açıklaması<textarea name="concept" required></textarea></label><label>Maliyet (USD)<input name="cost" type="number" min="0" step=".01" required></label><label>Hedef brüt marj (%)<input name="margin" type="number" min="0" max="95" value="40" required></label><button>Taslak oluştur</button></form><p id="result" class="muted"></p></div><div class="card"><h2>Taslaklar</h2><button id="refresh">Listeyi yenile</button><pre id="drafts" class="muted">Yönetici anahtarı gir.</pre></div></main><script>const $=x=>document.querySelector(x);async function status(){const d=await(await fetch('/api/status')).json();$('#status').innerHTML='<div class="grid">'+Object.entries(d.integrations).map(([k,v])=>'<div><b>'+k.toUpperCase()+'</b><br><span class="muted">'+(v?'Kimlik bilgisi tanımlı':'Bağlantı bilgisi eksik')+'</span></div>').join('')+'</div><p class="muted">Taslak: '+d.draftCount+' · Otomatik yayın: kapalı</p>'}async function drafts(){const r=await fetch('/api/drafts',{headers:{Authorization:'Bearer '+$('#key').value}}),d=await r.json();$('#drafts').textContent=r.ok?d.drafts.map(x=>x.title+' — önerilen fiyat: $'+x.suggestedPrice).join('\\n')||'Henüz taslak yok.':d.error}$('#f').onsubmit=async e=>{e.preventDefault();const b=Object.fromEntries(new FormData(e.target));const r=await fetch('/api/drafts',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+$('#key').value},body:JSON.stringify(b)}),d=await r.json();$('#result').textContent=r.ok?'Taslak oluşturuldu. Önerilen fiyat: $'+d.draft.suggestedPrice:d.error;if(r.ok){e.target.reset();await status();await drafts()}};$('#refresh').onclick=drafts;status();</script></html>
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sellora AI · EmayStudio52</title><style>
+:root{color-scheme:dark}body{margin:0;background:#0d1324;color:#f5f5fa;font:16px system-ui;padding:22px}main{max-width:960px;margin:auto}.card{background:#18233b;border:1px solid #35415d;border-radius:14px;padding:20px;margin:16px 0}input,textarea{display:block;width:100%;box-sizing:border-box;margin:8px 0 14px;padding:12px;border-radius:8px;border:1px solid #47536d;background:#10192c;color:white}button{padding:12px 18px;background:#b8a1ff;color:#171329;border:0;border-radius:8px;font-weight:bold;margin:4px;cursor:pointer}.muted{color:#aebbd1}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:650px){.grid{grid-template-columns:1fr 1fr}body{padding:12px}}
+</style></head><body><main style="max-width:620px;margin:32px auto;padding:0 16px">
+  <header style="margin-bottom:28px"><p class="muted">EMAYSTUDIO52</p><h1 style="font-size:34px;margin:4px 0">Sellora AI</h1><p class="muted">Ürün hazırlama asistanın</p></header>
+  <section class="card">
+    <h2>Giriş</h2>
+    <label>Yönetici şifresi<input id="loginPassword" type="password" autocomplete="current-password" placeholder="Şifreni gir"></label>
+    <button id="loginButton">Giriş yap</button>
+    <p id="loginStatus" class="muted">Devam etmek için giriş yap.</p>
+  </section>
+  <section class="card">
+    <h2>Yeni tasarım</h2>
+    <p class="muted">Sellora özgün tasarımı hazırlar ve Printify hesabına yükler.</p>
+    <button id="autoDesign" style="width:100%;padding:18px;font-size:18px">Yeni tasarım hazırla</button>
+    <p id="autoDesignStatus" class="muted">Henüz işlem başlatılmadı.</p>
+  </section>
+  <section class="card">
+    <h2>Printify ürün taslağı</h2>
+    <p class="muted">Son yüklenen tasarımı kullanarak ürün oluşturur ve gerçek üretim maliyeti okunursa fiyatlandırır. Etsy’de yayınlamaz.</p>
+    <button id="createProduct" style="width:100%" disabled>Printify ürün taslağı oluştur</button>
+    <p id="createProductStatus" class="muted">Önce yeni bir tasarım hazırla.</p>
+  </section>
+  <section class="card">
+    <h2>Ürün maliyet kontrolü</h2>
+    <p class="muted">Printify sağlayıcılarını tarar; üretim maliyeti ve Türkiye kargo verisini doğrular. Ürün oluşturmaz.</p>
+    <button id="preflight" style="width:100%">Printify maliyetlerini kontrol et</button>
+    <pre id="preflightResult" class="muted"></pre>
+  </section>
+  <section class="card">
+    <h2>Sonraki aşama</h2>
+    <p class="muted">Tasarım yüklendikten sonra uygun ürün, baskı maliyeti ve Etsy taslağı hazırlama adımları Sellora tarafından yönetilecek. Bu aşamalar tamamlanmadan satışa hazır olduğunu göstermeyeceğiz.</p>
+    <p id="status" class="muted">Bağlantı durumu kontrol ediliyor…</p>
+  </section>
+</main><script>
+
+const $ = s => document.querySelector(s);\nlet latestUploadId = null;
+async function api(url, opts = {}) {
+ const response = await fetch(url,{credentials:'same-origin',...opts,headers:{...(opts.headers||{})}});
+ const data=await response.json().catch(()=>({error:'Sunucu yanıtı okunamadı.'}));
+ if(!response.ok) throw new Error(data.error||'İstek başarısız.');
+ return data;
+}
+$('#loginButton').addEventListener('click',async()=>{
+ const button=$('#loginButton'), message=$('#loginStatus');button.disabled=true;message.textContent='Kontrol ediliyor…';
+ try{await api('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:$('#loginPassword').value})});$('#loginPassword').value='';message.textContent='Giriş başarılı. Artık tasarım hazırlayabilirsin.';}
+ catch(e){message.textContent=e.message;}
+ finally{button.disabled=false;}
+});
+$('#createProduct').addEventListener('click',async()=>{
+ const button=$('#createProduct'),message=$('#createProductStatus');if(!latestUploadId)return;
+ button.disabled=true;message.textContent='Printify ürün oluşturuyor; maliyet doğrulanıyor…';
+ try{
+  const data=await api('/api/automation/create-printify-draft',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({uploadId:latestUploadId,shopId:'29938430',margin:40})});
+  message.textContent=JSON.stringify(data,null,2);
+ }catch(e){message.textContent='Ürün oluşturulamadı: '+e.message;}
+ finally{button.disabled=!latestUploadId;}
+});
+$('#preflight').addEventListener('click',async()=>{
+ const button=$('#preflight'),result=$('#preflightResult');button.disabled=true;result.textContent='Printify katalog ve Türkiye kargo verileri sorgulanıyor…';
+ try{
+  const data=await api('/api/printify/catalog/preflight?blueprintId=5&country=TR');
+  result.textContent=JSON.stringify(data,null,2);
+ }catch(e){result.textContent='Kontrol tamamlanamadı: '+e.message;}
+ finally{button.disabled=false;}
+});
+$('#autoDesign').addEventListener('click',async()=>{
+ const button=$('#autoDesign'),message=$('#autoDesignStatus');button.disabled=true;message.textContent='Tasarım hazırlanıyor ve Printify’a yükleniyor…';
+ try{
+  const data=await api('/api/design/generate-and-upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({theme:'scenic'})});
+  const id=data.upload&&data.upload.id;
+  latestUploadId=id||null;$('#createProduct').disabled=!latestUploadId;message.textContent=id?'Tasarım Printify’a yüklendi. Ürün taslağı oluşturulabilir.':'Printify yanıt verdi ancak görsel kodu dönmedi.';
+ }catch(e){message.textContent='İşlem tamamlanamadı: '+e.message;}
+ finally{button.disabled=false;}
+});
+(async()=>{try{const d=await api('/api/status');const x=d.integrations||{};$('#status').textContent='Printify: '+(x.printify?'bağlı':'bağlantı gerekli')+' · Etsy: '+(x.etsy?'bağlı':'bağlantı gerekli');}catch(e){$('#status').textContent=e.message;}})();
+
+</script></main></body></html>
