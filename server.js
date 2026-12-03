@@ -91,6 +91,17 @@ async function route(req, res) {
     } catch (e) { return out(res, e.status || 502, { error: e.message }); }
   }
 
+  if (req.method === "GET" && url.pathname === "/api/printify/catalog/shipping") {
+    const blueprintId = url.searchParams.get("blueprintId");
+    const providerId = url.searchParams.get("providerId");
+    if (!blueprintId || !/^\\d+$/.test(blueprintId) || !providerId || !/^\\d+$/.test(providerId))
+      return out(res, 400, { error: "Geçerli blueprintId ve providerId gerekli." });
+    try {
+      const shipping = await upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers/${providerId}/shipping.json`, { headers: printifyHeaders() });
+      return out(res, 200, { shipping });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
   if (req.method === "GET" && url.pathname === "/api/printify/catalog/variants") {
     const blueprintId = url.searchParams.get("blueprintId");
     const providerId = url.searchParams.get("providerId");
