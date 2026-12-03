@@ -1,1 +1,155 @@
-const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");const port=process.env.PORT||3000,root=path.join(__dirname,"public"),drafts=[];const types={".html":"text/html; charset=utf-8",".css":"text/css",".js":"text/javascript"};function out(res,s,x,t="application/json; charset=utf-8"){res.writeHead(s,{"content-type":t,"cache-control":"no-store","x-content-type-options":"nosniff"});res.end(t.includes("json")?JSON.stringify(x):x)}function auth(req){const a=process.env.ADMIN_API_KEY,b=(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");return !!a&&a.length===b.length&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b))}http.createServer(async(req,res)=>{const u=new URL(req.url,"http://localhost");if(req.method==="GET"&&u.pathname==="/health")return out(res,200,{ok:true,app:"Sellora AI"});if(req.method==="GET"&&u.pathname==="/api/status")return out(res,200,{shop:"EmayStudio52",draftCount:drafts.length,publishingEnabled:false,integrations:{etsy:!!(process.env.ETSY_CLIENT_ID&&process.env.ETSY_CLIENT_SECRET&&process.env.ETSY_REFRESH_TOKEN),printify:!!process.env.PRINTIFY_API_TOKEN,cj:!!(process.env.CJ_ACCESS_TOKEN||process.env.CJ_API_KEY),openai:!!process.env.OPENAI_API_KEY}});if((req.method==="POST"||req.method==="GET")&&u.pathname==="/api/drafts"){if(!auth(req))return out(res,401,{error:"Unauthorized"});if(req.method==="GET")return out(res,200,{drafts});try{let raw="";for await(const c of req)raw+=c;if(raw.length>50000)return out(res,413,{error:"Too large"});const b=JSON.parse(raw),title=String(b.title||"").trim(),concept=String(b.concept||"").trim(),cost=Number(b.cost),margin=Number(b.margin??40);if(!title||!concept||!Number.isFinite(cost)||cost<0||!Number.isFinite(margin)||margin<0||margin>95)return out(res,400,{error:"Başlık, açıklama, maliyet ve geçerli marj girin."});const d={id:crypto.randomUUID(),title,concept,cost,margin,suggestedPrice:Math.ceil(cost/(1-margin/100)*100)/100,status:"DRAFT_REQUIRES_REVIEW",createdAt:new Date().toISOString(),published:false};drafts.unshift(d);return out(res,201,{draft:d})}catch{return out(res,400,{error:"Invalid JSON"})}}if(req.method==="GET"){const p=path.resolve(root,"."+decodeURIComponent(u.pathname==="/"?"/index.html":u.pathname));if(!p.startsWith(root+path.sep))return out(res,403,{error:"Forbidden"});return fs.readFile(p,(e,b)=>e?out(res,404,{error:"Not found"}):out(res,200,b,types[path.extname(p)]||"application/octet-stream"))}out(res,404,{error:"Not found"})}).listen(port,"0.0.0.0",()=>console.log("Sellora listening on "+port));
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+
+const port = Number(process.env.PORT || 3000);
+const root = path.join(__dirname, "public");
+const dataDir = path.join(__dirname, "data");
+const draftsFile = path.join(dataDir, "drafts.json");
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript" };
+
+fs.mkdirSync(dataDir, { recursive: true });
+let drafts = [];
+try { drafts = JSON.parse(fs.readFileSync(draftsFile, "utf8")); if (!Array.isArray(drafts)) drafts = []; } catch { drafts = []; }
+
+function persistDrafts() {
+  const temp = draftsFile + ".tmp";
+  fs.writeFileSync(temp, JSON.stringify(drafts, null, 2), { mode: 0o600 });
+  fs.renameSync(temp, draftsFile);
+}
+function out(res, status, value, type = "application/json; charset=utf-8") {
+  res.writeHead(status, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  res.end(type.includes("json") ? JSON.stringify(value) : value);
+}
+function authorized(req) {
+  const expected = process.env.ADMIN_API_KEY || "";
+  const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const a = Buffer.from(expected), b = Buffer.from(supplied);
+  return !!expected && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+async function readBody(req, max = 50000) {
+  let raw = "";
+  for await (const chunk of req) {
+    raw += chunk;
+    if (Buffer.byteLength(raw) > max) throw Object.assign(new Error("İstek çok büyük."), { status: 413 });
+  }
+  return JSON.parse(raw || "{}");
+}
+async function upstream(url, options = {}) {
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(15000) });
+  const text = await response.text();
+  let data;
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { message: text.slice(0, 500) }; }
+  if (!response.ok) throw Object.assign(new Error(data.message || data.error || `Servis HTTP ${response.status}`), { status: response.status >= 500 ? 502 : response.status });
+  return data;
+}
+function printifyHeaders() {
+  if (!process.env.PRINTIFY_API_TOKEN) throw Object.assign(new Error("PRINTIFY_API_TOKEN tanımlı değil."), { status: 503 });
+  return { Authorization: `Bearer ${process.env.PRINTIFY_API_TOKEN}`, "User-Agent": "SelloraAI/1.0" };
+}
+async function route(req, res) {
+  const url = new URL(req.url, "http://localhost");
+  if (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/api/health"))
+    return out(res, 200, { ok: true, app: "Sellora AI" });
+
+  if (req.method === "GET" && url.pathname === "/api/status") {
+    return out(res, 200, {
+      shop: "EmayStudio52", draftCount: drafts.length, publishingEnabled: false,
+      integrations: {
+        etsy: !!(process.env.ETSY_API_KEY && process.env.ETSY_ACCESS_TOKEN),
+        printify: !!process.env.PRINTIFY_API_TOKEN,
+        cj: !!(process.env.CJ_ACCESS_TOKEN || process.env.CJ_API_KEY),
+        openai: !!process.env.OPENAI_API_KEY
+      }
+    });
+  }
+
+  if (url.pathname.startsWith("/api/") && !authorized(req))
+    return out(res, 401, { error: "Yönetici anahtarı gerekli." });
+
+  if (req.method === "GET" && url.pathname === "/api/printify/shops") {
+    try {
+      const shops = await upstream("https://api.printify.com/v1/shops.json", { headers: printifyHeaders() });
+      return out(res, 200, { shops });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/printify/products") {
+    const shopId = url.searchParams.get("shopId");
+    if (!shopId || !/^\d+$/.test(shopId)) return out(res, 400, { error: "Geçerli Printify shopId gerekli." });
+    try {
+      const page = Math.max(1, Math.min(1000, Number(url.searchParams.get("page") || 1)));
+      const products = await upstream(`https://api.printify.com/v1/shops/${shopId}/products.json?page=${page}&limit=50`, { headers: printifyHeaders() });
+      return out(res, 200, products);
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/etsy/me") {
+    if (!process.env.ETSY_API_KEY || !process.env.ETSY_ACCESS_TOKEN)
+      return out(res, 503, { error: "ETSY_API_KEY ve ETSY_ACCESS_TOKEN tanımlanmalı." });
+    try {
+      const me = await upstream("https://openapi.etsy.com/v3/application/users/me", {
+        headers: { "x-api-key": process.env.ETSY_API_KEY, Authorization: `Bearer ${process.env.ETSY_ACCESS_TOKEN}` }
+      });
+      return out(res, 200, { connected: true, userId: me.user_id || me.userId || null });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/drafts")
+    return out(res, 200, { drafts });
+
+  if (req.method === "POST" && url.pathname === "/api/drafts") {
+    try {
+      const body = await readBody(req);
+      const title = String(body.title || "").trim().slice(0, 140);
+      const concept = String(body.concept || "").trim();
+      const cost = Number(body.cost);
+      const margin = Number(body.margin ?? 40);
+      if (!title || !concept || concept.length > 10000 || !Number.isFinite(cost) || cost < 0 || !Number.isFinite(margin) || margin < 0 || margin > 95)
+        return out(res, 400, { error: "Başlık, açıklama, maliyet ve %0–95 arası geçerli marj girin." });
+      const draft = {
+        id: crypto.randomUUID(), title, concept, cost, margin,
+        suggestedPrice: Math.ceil((cost / (1 - margin / 100)) * 100) / 100,
+        status: "DRAFT_REQUIRES_REVIEW", createdAt: new Date().toISOString(), published: false
+      };
+      drafts.unshift(draft); persistDrafts();
+      return out(res, 201, { draft });
+    } catch (e) { return out(res, e.status || 400, { error: e.status ? e.message : "Geçersiz JSON." }); }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/drafts/from-printify") {
+    try {
+      const body = await readBody(req);
+      const shopId = String(body.shopId || "");
+      const productId = String(body.productId || "");
+      const margin = Number(body.margin ?? 40);
+      if (!/^\d+$/.test(shopId) || !productId || productId.length > 100 || !Number.isFinite(margin) || margin < 0 || margin > 95)
+        return out(res, 400, { error: "Shop ID, ürün ID ve geçerli marj gerekli." });
+      const product = await upstream(`https://api.printify.com/v1/shops/${shopId}/products/${encodeURIComponent(productId)}.json`, { headers: printifyHeaders() });
+      const enabled = (product.variants || []).filter(v => v.is_enabled && Number.isFinite(Number(v.price)));
+      if (!product.title || !enabled.length) return out(res, 422, { error: "Ürün başlığı veya etkin varyant fiyatı bulunamadı." });
+      const cost = Math.min(...enabled.map(v => Number(v.price))) / 100;
+      const draft = {
+        id: crypto.randomUUID(), title: String(product.title).slice(0, 140),
+        concept: String(product.description || ""), cost, margin,
+        suggestedPrice: Math.ceil((cost / (1 - margin / 100)) * 100) / 100,
+        printifyProductId: product.id, printifyShopId: shopId,
+        image: product.images?.[0]?.src || null,
+        status: "DRAFT_REQUIRES_REVIEW", createdAt: new Date().toISOString(), published: false
+      };
+      drafts.unshift(draft); persistDrafts();
+      return out(res, 201, { draft });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
+  if (req.method === "GET") {
+    const requested = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
+    const file = path.resolve(root, "." + requested);
+    if (file !== root && !file.startsWith(root + path.sep)) return out(res, 403, { error: "Forbidden" });
+    return fs.readFile(file, (err, content) => err ? out(res, 404, { error: "Not found" }) : out(res, 200, content, types[path.extname(file)] || "application/octet-stream"));
+  }
+  return out(res, 404, { error: "Not found" });
+}
+http.createServer((req, res) => route(req, res).catch(err => out(res, err.status || 500, { error: err.message || "Sunucu hatası." })))
+  .listen(port, "0.0.0.0", () => console.log("Sellora AI listening on " + port));
