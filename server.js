@@ -86,7 +86,7 @@ function decryptToken(value) {
   return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
 }
 function supabaseConfig() {
-  const url = (process.env.SUPABASE_URL || "").replace(/\\/$/, "");
+  const url = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
   const key = process.env.SUPABASE_SECRET_KEY || "";
   if (!url.startsWith("https://") || !key) throw Object.assign(new Error("Supabase URL ve sunucu gizli anahtarı tanımlı değil."), { status: 503 });
   return { url, key };
