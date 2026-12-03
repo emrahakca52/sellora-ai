@@ -128,6 +128,21 @@ async function route(req, res) {
     } catch (e) { return out(res, e.status || 502, { error: e.message }); }
   }
 
+  if (req.method === "POST" && url.pathname === "/api/printify/products/create") {
+    try {
+      const body = await readBody(req, 200000);
+      const shopId = String(body.shopId || "");
+      const product = body.product;
+      if (!/^\\d+$/.test(shopId) || !product || typeof product !== "object" || !Array.isArray(product.print_areas) || !Array.isArray(product.variants))
+        return out(res, 400, { error: "Shop ID ile Printify ürün tanımı (variants ve print_areas) gerekli." });
+      const created = await upstream(`https://api.printify.com/v1/shops/${shopId}/products.json`, {
+        method: "POST", headers: { ...printifyHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify(product)
+      });
+      return out(res, 201, { product: created });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
   if (req.method === "GET" && url.pathname === "/api/printify/products") {
     const shopId = url.searchParams.get("shopId");
     if (!shopId || !/^\d+$/.test(shopId)) return out(res, 400, { error: "Geçerli Printify shopId gerekli." });
