@@ -218,6 +218,39 @@ async function route(req, res) {
   if (url.pathname.startsWith("/api/") && !authorized(req))
     return out(res, 401, { error: "Yönetici anahtarı gerekli." });
 
+  if (req.method === "POST" && url.pathname === "/api/design/generate-and-upload") {
+    try {
+      const body = await readBody(req, 5000);
+      const theme = String(body.theme || "scenic").slice(0, 30);
+      if (theme !== "scenic") return out(res, 400, { error: "Şimdilik scenic tasarım teması destekleniyor." });
+      // Print-ready vector artwork: geometry only (no font-dependent text), transparent canvas.
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="4500" height="5400" viewBox="0 0 4500 5400">
+        <g transform="translate(450 620)">
+          <circle cx="1800" cy="1450" r="790" fill="#D87942"/>
+          <path d="M0 3000 L1020 1580 L1500 2180 L2220 1120 L3150 2460 L3600 3000 Z" fill="#244B3A"/>
+          <path d="M1020 1580 L1500 2180 L1300 2000 L1120 1880 Z" fill="#F2D49B"/>
+          <path d="M2220 1120 L3150 2460 L2670 2090 L2410 1810 Z" fill="#F2D49B"/>
+          <path d="M0 3000 Q850 2520 1510 2830 T3600 2740 L3600 3400 L0 3400 Z" fill="#355E48"/>
+          <path d="M0 3400 Q780 3170 1430 3440 T3600 3320 L3600 3860 L0 3860 Z" fill="#D9A45D"/>
+          <path d="M1770 3860 C1640 3400 2020 3260 1880 2920 C1770 2650 2050 2500 2180 2360" fill="none" stroke="#F5E7C8" stroke-width="88" stroke-linecap="round"/>
+          <g fill="#173A2C">
+            <path d="M300 3050 l170 -500 170 500 h-95 l150 340 h-350 l150 -340z"/>
+            <path d="M2950 2900 l150 -450 150 450 h-85 l135 310 h-300 l135 -310z"/>
+            <path d="M700 3200 l115 -340 115 340 h-65 l100 230 h-230 l100 -230z"/>
+          </g>
+          <path d="M250 4050 H3350" stroke="#D87942" stroke-width="42" stroke-linecap="round"/>
+          <path d="M650 4210 H2950" stroke="#D9A45D" stroke-width="28" stroke-linecap="round"/>
+        </g>
+      </svg>`;
+      const contents = Buffer.from(svg, "utf8").toString("base64");
+      const uploaded = await upstream("https://api.printify.com/v1/uploads/images.json", {
+        method: "POST", headers: { ...printifyHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ file_name: "sellora-original-scenic-route.svg", contents })
+      });
+      return out(res, 201, { upload: uploaded, design: { name: "Scenic Route — original geometric vector", format: "SVG", width: 4500, height: 5400 }, note: "Özgün vektör tasarımı Printify medya kütüphanesine yüklendi; henüz ürün oluşturulmadı." });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
   if (req.method === "POST" && url.pathname === "/api/printify/uploads") {
     try {
       const body = await readBody(req, 15000000);
