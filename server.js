@@ -495,11 +495,11 @@ async function route(req, res) {
 
       const raw = await upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers/${providerId}/variants.json?show-out-of-stock=0`, { headers: printifyHeaders() });
       const catalogVariants = Array.isArray(raw) ? raw : Array.isArray(raw.variants) ? raw.variants : [];
-      const selected = catalogVariants.filter(v => Array.isArray(v.placeholders) && v.placeholders.some(p => p.position === "front" && p.decoration_method));
+      const selected = catalogVariants.filter(v => Array.isArray(v.placeholders) && v.placeholders.some(p => p.position === "front"));
       if (!selected.length) return out(res, 422, { error: "Printify Choice sağlayıcısında uygun ön baskı varyantı bulunamadı." });
 
       const variantIds = selected.map(v => Number(v.id)).filter(Number.isInteger);
-      const decoration = selected[0].placeholders.find(p => p.position === "front" && p.decoration_method);
+      const decoration = selected[0].placeholders.find(p => p.position === "front");
       const title = "Scenic Route — Original Graphic T-Shirt";
       const description = "Original geometric landscape artwork, created for EmayStudio52. Made to order. Please review the size guide before ordering.";
       const productPayload = {
@@ -508,7 +508,7 @@ async function route(req, res) {
         print_areas: [{
           variant_ids: variantIds,
           placeholders: [{
-            position: "front", decoration_method: decoration.decoration_method,
+            position: "front",
             images: [{ id: uploadId, x: 0.5, y: 0.5, scale: 1, angle: 0 }]
           }]
         }]
