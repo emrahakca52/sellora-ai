@@ -22,7 +22,24 @@ function out(res, status, value, type = "application/json; charset=utf-8") {
   res.writeHead(status, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff" });
   res.end(type.includes("json") ? JSON.stringify(value) : value);
 }
+function sessionToken(expiresAt) {
+  const payload = Buffer.from(JSON.stringify({ exp: expiresAt })).toString("base64url");
+  const signature = crypto.createHmac("sha256", process.env.ADMIN_API_KEY || "").update(payload).digest("base64url");
+  return payload + "." + signature;
+}
+function validSession(token) {
+  const secret = process.env.ADMIN_API_KEY || "";
+  if (!secret || !token) return false;
+  const parts = token.split(".");
+  if (parts.length !== 2) return false;
+  const signature = crypto.createHmac("sha256", secret).update(parts[0]).digest("base64url");
+  const a = Buffer.from(signature), b = Buffer.from(parts[1]);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  try { return Number(JSON.parse(Buffer.from(parts[0], "base64url").toString()).exp) > Date.now(); } catch { return false; }
+}
 function authorized(req) {
+  const cookie = (req.headers.cookie || "").split(";").map(x => x.trim()).find(x => x.startsWith("sellora_session="));
+  if (validSession(cookie?.slice("sellora_session=".length))) return true;
   const expected = process.env.ADMIN_API_KEY || "";
   const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   const a = Buffer.from(expected), b = Buffer.from(supplied);
@@ -79,6 +96,24 @@ async function route(req, res) {
   const url = new URL(req.url, "http://localhost");
   if (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/api/health"))
     return out(res, 200, { ok: true, app: "Sellora AI" });
+
+  if (req.method === "POST" && url.pathname === "/api/login") {
+    try {
+      const body = await readBody(req, 5000);
+      const expected = process.env.ADMIN_API_KEY || "";
+      const supplied = String(body.password || "");
+      const a = Buffer.from(expected), b = Buffer.from(supplied);
+      if (!expected || a.length !== b.length || !crypto.timingSafeEqual(a, b))
+        return out(res, 401, { error: "Yönetici şifresi hatalı." });
+      const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
+      res.setHeader("Set-Cookie", "sellora_session=" + sessionToken(expiresAt) + "; Max-Age=2592000; Path=/; HttpOnly; Secure; SameSite=Strict");
+      return out(res, 200, { ok: true, expiresAt });
+    } catch (e) { return out(res, e.status || 400, { error: e.message || "Giriş başarısız." }); }
+  }
+  if (req.method === "POST" && url.pathname === "/api/logout") {
+    res.setHeader("Set-Cookie", "sellora_session=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict");
+    return out(res, 200, { ok: true });
+  }
 
   if (req.method === "GET" && url.pathname === "/api/status") {
     return out(res, 200, {
