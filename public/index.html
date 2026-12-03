@@ -15,6 +15,12 @@
     <p id="autoDesignStatus" class="muted">Henüz işlem başlatılmadı.</p>
   </section>
   <section class="card">
+    <h2>Printify ürün taslağı</h2>
+    <p class="muted">Son yüklenen tasarımı kullanarak ürün oluşturur ve gerçek üretim maliyeti okunursa fiyatlandırır. Etsy’de yayınlamaz.</p>
+    <button id="createProduct" style="width:100%" disabled>Printify ürün taslağı oluştur</button>
+    <p id="createProductStatus" class="muted">Önce yeni bir tasarım hazırla.</p>
+  </section>
+  <section class="card">
     <h2>Ürün maliyet kontrolü</h2>
     <p class="muted">Printify sağlayıcılarını tarar; üretim maliyeti ve Türkiye kargo verisini doğrular. Ürün oluşturmaz.</p>
     <button id="preflight" style="width:100%">Printify maliyetlerini kontrol et</button>
@@ -27,7 +33,7 @@
   </section>
 </main><script>
 
-const $ = s => document.querySelector(s);
+const $ = s => document.querySelector(s);\nlet latestUploadId = null;
 async function api(url, opts = {}) {
  const response = await fetch(url,{credentials:'same-origin',...opts,headers:{...(opts.headers||{})}});
  const data=await response.json().catch(()=>({error:'Sunucu yanıtı okunamadı.'}));
@@ -39,6 +45,15 @@ $('#loginButton').addEventListener('click',async()=>{
  try{await api('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:$('#loginPassword').value})});$('#loginPassword').value='';message.textContent='Giriş başarılı. Artık tasarım hazırlayabilirsin.';}
  catch(e){message.textContent=e.message;}
  finally{button.disabled=false;}
+});
+$('#createProduct').addEventListener('click',async()=>{
+ const button=$('#createProduct'),message=$('#createProductStatus');if(!latestUploadId)return;
+ button.disabled=true;message.textContent='Printify ürün oluşturuyor; maliyet doğrulanıyor…';
+ try{
+  const data=await api('/api/automation/create-printify-draft',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({uploadId:latestUploadId,shopId:'29938430',margin:40})});
+  message.textContent=JSON.stringify(data,null,2);
+ }catch(e){message.textContent='Ürün oluşturulamadı: '+e.message;}
+ finally{button.disabled=!latestUploadId;}
 });
 $('#preflight').addEventListener('click',async()=>{
  const button=$('#preflight'),result=$('#preflightResult');button.disabled=true;result.textContent='Printify katalog ve Türkiye kargo verileri sorgulanıyor…';
