@@ -249,7 +249,7 @@ async function route(req, res) {
   if (req.method === "GET" && url.pathname === "/api/etsy/receipts") {
     try {
       const shopId = url.searchParams.get("shopId");
-      if (!shopId || !/^\\d+$/.test(shopId)) return out(res, 400, { error: "Etsy shopId gerekli." });
+      if (!shopId || !/^\d+$/.test(shopId)) return out(res, 400, { error: "Etsy shopId gerekli." });
       const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 25)));
       const receipts = await etsyRequest(`https://openapi.etsy.com/v3/application/shops/${shopId}/receipts?limit=${limit}&was_shipped=false`);
       return out(res, 200, receipts);
@@ -263,7 +263,7 @@ async function route(req, res) {
       const externalId = String(body.externalId || "").slice(0, 100);
       const lineItems = Array.isArray(body.line_items) ? body.line_items : [];
       const address = body.address_to;
-      if (!/^\\d+$/.test(shopId) || !externalId || !lineItems.length || !address || !address.first_name || !address.address1 || !address.city || !address.country || !address.zip)
+      if (!/^\d+$/.test(shopId) || !externalId || !lineItems.length || !address || !address.first_name || !address.address1 || !address.city || !address.country || !address.zip)
         return out(res, 400, { error: "Printify shopId, externalId, line_items ve eksiksiz teslimat adresi gerekli." });
       const order = await upstream(`https://api.printify.com/v1/shops/${shopId}/orders.json`, {
         method: "POST", headers: { ...printifyHeaders(), "Content-Type": "application/json" },
@@ -277,7 +277,7 @@ async function route(req, res) {
     try {
       const body = await readBody(req);
       const shopId = String(body.shopId || ""), orderId = String(body.orderId || "");
-      if (!/^\\d+$/.test(shopId) || !orderId) return out(res, 400, { error: "shopId ve orderId gerekli." });
+      if (!/^\d+$/.test(shopId) || !orderId) return out(res, 400, { error: "shopId ve orderId gerekli." });
       const result = await upstream(`https://api.printify.com/v1/shops/${shopId}/orders/${encodeURIComponent(orderId)}/send_to_production.json`, { method: "POST", headers: printifyHeaders() });
       return out(res, 200, { result });
     } catch (e) { return out(res, e.status || 502, { error: e.message }); }
@@ -288,7 +288,7 @@ async function route(req, res) {
       const body = await readBody(req);
       const shopId = String(body.shopId || ""), receiptId = String(body.receiptId || "");
       const trackingCode = String(body.trackingCode || ""), carrierName = String(body.carrierName || "");
-      if (!/^\\d+$/.test(shopId) || !/^\\d+$/.test(receiptId) || !trackingCode || !carrierName)
+      if (!/^\d+$/.test(shopId) || !/^\d+$/.test(receiptId) || !trackingCode || !carrierName)
         return out(res, 400, { error: "shopId, receiptId, trackingCode ve carrierName gerekli." });
       const result = await etsyRequest(`https://openapi.etsy.com/v3/application/shops/${shopId}/receipts/${receiptId}/tracking`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -301,7 +301,7 @@ async function route(req, res) {
   if (req.method === "GET" && url.pathname === "/api/etsy/shipping-profiles") {
     try {
       const shopId = url.searchParams.get("shopId");
-      if (!shopId || !/^\\d+$/.test(shopId)) return out(res, 400, { error: "Etsy shopId gerekli." });
+      if (!shopId || !/^\d+$/.test(shopId)) return out(res, 400, { error: "Etsy shopId gerekli." });
       const data = await etsyRequest(`https://api.etsy.com/v3/application/shops/${shopId}/shipping-profiles`);
       return out(res, 200, data);
     } catch (e) { return out(res, e.status || 502, { error: e.message }); }
@@ -325,7 +325,7 @@ async function route(req, res) {
       const taxonomyId = Number(body.taxonomyId);
       const shippingProfileId = Number(body.shippingProfileId);
       const readinessStateId = Number(body.readinessStateId);
-      if (!/^\\d+$/.test(shopId) || !title || !description || !Number.isFinite(price) || price <= 0 || !Number.isInteger(taxonomyId) || taxonomyId <= 0 || !Number.isInteger(shippingProfileId) || shippingProfileId <= 0 || !Number.isInteger(readinessStateId) || readinessStateId <= 0)
+      if (!/^\d+$/.test(shopId) || !title || !description || !Number.isFinite(price) || price <= 0 || !Number.isInteger(taxonomyId) || taxonomyId <= 0 || !Number.isInteger(shippingProfileId) || shippingProfileId <= 0 || !Number.isInteger(readinessStateId) || readinessStateId <= 0)
         return out(res, 400, { error: "shopId, title, description, price, taxonomyId, shippingProfileId ve readinessStateId zorunlu." });
       const payload = new URLSearchParams({
         quantity: String(quantity), title, description, price: String(price),
@@ -365,7 +365,7 @@ async function route(req, res) {
 
   if (req.method === "GET" && url.pathname === "/api/printify/catalog/providers") {
     const blueprintId = url.searchParams.get("blueprintId");
-    if (!blueprintId || !/^\\d+$/.test(blueprintId)) return out(res, 400, { error: "Geçerli blueprintId gerekli." });
+    if (!blueprintId || !/^\d+$/.test(blueprintId)) return out(res, 400, { error: "Geçerli blueprintId gerekli." });
     try {
       const providers = await upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers.json`, { headers: printifyHeaders() });
       return out(res, 200, { providers });
@@ -375,7 +375,7 @@ async function route(req, res) {
   if (req.method === "GET" && url.pathname === "/api/printify/catalog/shipping") {
     const blueprintId = url.searchParams.get("blueprintId");
     const providerId = url.searchParams.get("providerId");
-    if (!blueprintId || !/^\\d+$/.test(blueprintId) || !providerId || !/^\\d+$/.test(providerId))
+    if (!blueprintId || !/^\d+$/.test(blueprintId) || !providerId || !/^\d+$/.test(providerId))
       return out(res, 400, { error: "Geçerli blueprintId ve providerId gerekli." });
     try {
       const shipping = await upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers/${providerId}/shipping.json`, { headers: printifyHeaders() });
@@ -386,7 +386,7 @@ async function route(req, res) {
   if (req.method === "GET" && url.pathname === "/api/printify/catalog/variants") {
     const blueprintId = url.searchParams.get("blueprintId");
     const providerId = url.searchParams.get("providerId");
-    if (!blueprintId || !/^\\d+$/.test(blueprintId) || !providerId || !/^\\d+$/.test(providerId))
+    if (!blueprintId || !/^\d+$/.test(blueprintId) || !providerId || !/^\d+$/.test(providerId))
       return out(res, 400, { error: "Geçerli blueprintId ve providerId gerekli." });
     try {
       const variants = await upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers/${providerId}/variants.json`, { headers: printifyHeaders() });
@@ -399,7 +399,7 @@ async function route(req, res) {
       const body = await readBody(req, 200000);
       const shopId = String(body.shopId || "");
       const product = body.product;
-      if (!/^\\d+$/.test(shopId) || !product || typeof product !== "object" || !Array.isArray(product.print_areas) || !Array.isArray(product.variants))
+      if (!/^\d+$/.test(shopId) || !product || typeof product !== "object" || !Array.isArray(product.print_areas) || !Array.isArray(product.variants))
         return out(res, 400, { error: "Shop ID ile Printify ürün tanımı (variants ve print_areas) gerekli." });
       const created = await upstream(`https://api.printify.com/v1/shops/${shopId}/products.json`, {
         method: "POST", headers: { ...printifyHeaders(), "Content-Type": "application/json" },
