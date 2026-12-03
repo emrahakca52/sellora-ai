@@ -504,7 +504,7 @@ async function route(req, res) {
       const description = "Original geometric landscape artwork, created for EmayStudio52. Made to order. Please review the size guide before ordering.";
       const productPayload = {
         title, description, blueprint_id: blueprintId, print_provider_id: providerId,
-        variants: variantIds.map(id => ({ id, price: 999999, is_enabled: true })),
+        variants: variantIds.map(id => ({ id, price: 1000, is_enabled: true })),
         print_areas: [{
           variant_ids: variantIds,
           placeholders: [{
@@ -523,14 +523,15 @@ async function route(req, res) {
       const fullProduct = await upstream(`https://api.printify.com/v1/shops/${shopId}/products/${encodeURIComponent(productId)}.json`, { headers: printifyHeaders() });
       const pricedVariants = (fullProduct.variants || []).filter(v => v.is_enabled && Number.isFinite(Number(v.cost)) && Number(v.cost) > 0);
       if (!pricedVariants.length) {
-        return out(res, 202, { productId, state: "COST_NOT_VERIFIED", note: "Ürün Printify hesabında oluşturuldu ancak gerçek üretim maliyeti okunamadı. Fiyat belirlenmedi; Etsy'ye aktarılmadı." });
+        await upstream(`https://api.printify.com/v1/shops/${shopId}/products/${encodeURIComponent(productId)}.json`, { method: "DELETE", headers: printifyHeaders() });
+        return out(res, 422, { state: "COST_NOT_VERIFIED", productRemoved: true, note: "Printify üretim maliyeti doğrulanamadığı için geçici ürün silindi. Satış fiyatı veya Etsy taslağı oluşturulmadı." });
       }
       const updatedVariants = (fullProduct.variants || []).map(v => {
         if (!v.is_enabled || !Number.isFinite(Number(v.cost)) || Number(v.cost) <= 0) return { id: v.id, price: v.price, is_enabled: !!v.is_enabled };
         const retail = Math.ceil((Number(v.cost) / (1 - margin / 100)) / 10) * 10;
         return { id: v.id, price: retail, is_enabled: true };
       });
-      const repriced = await upstream(`https://api.printify.com/v1/shops/${shopId}/products/${encodeURIComponent(productId)}.json`, {
+      await upstream(`https://api.printify.com/v1/shops/${shopId}/products/${encodeURIComponent(productId)}.json`, {
         method: "PUT", headers: { ...printifyHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ variants: updatedVariants })
       });
