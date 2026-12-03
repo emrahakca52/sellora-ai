@@ -48,6 +48,25 @@ function printifyHeaders() {
   if (!process.env.PRINTIFY_API_TOKEN) throw Object.assign(new Error("PRINTIFY_API_TOKEN tanımlı değil."), { status: 503 });
   return { Authorization: `Bearer ${process.env.PRINTIFY_API_TOKEN}`, "User-Agent": "SelloraAI/1.0" };
 }
+const etsyOAuth = { state: null, verifier: null, accessToken: null, refreshToken: null, expiresAt: 0, userId: null };
+function etsyKey() {
+  if (!process.env.ETSY_API_KEY || !process.env.ETSY_SHARED_SECRET)
+    throw Object.assign(new Error("Render ortamına ETSY_API_KEY ve ETSY_SHARED_SECRET eklenmeli."), { status: 503 });
+  return process.env.ETSY_API_KEY + ":" + process.env.ETSY_SHARED_SECRET;
+}
+function etsyBearer() {
+  const token = process.env.ETSY_ACCESS_TOKEN || etsyOAuth.accessToken;
+  if (!token) throw Object.assign(new Error("Önce Etsy OAuth bağlantısı kurulmalı."), { status: 401 });
+  return token.includes(".") ? token : (etsyOAuth.userId ? etsyOAuth.userId + "." + token : token);
+}
+async function etsyRequest(url, options = {}) {
+  return upstream(url, { ...options, headers: { "x-api-key": etsyKey(), Authorization: "Bearer " + etsyBearer(), ...(options.headers || {}) } });
+}
+function pkcePair() {
+  const verifier = crypto.randomBytes(32).toString("base64url");
+  const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+  return { verifier, challenge };
+}
 async function route(req, res) {
   const url = new URL(req.url, "http://localhost");
   if (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/api/health"))
@@ -65,6 +84,23 @@ async function route(req, res) {
     });
   }
 
+  if (req.method === "GET" && url.pathname === "/api/etsy/oauth/callback") {
+    const code = url.searchParams.get("code");
+    const state = url.searchParams.get("state");
+    if (!code || !state || !etsyOAuth.state || state !== etsyOAuth.state || !etsyOAuth.verifier)
+      return out(res, 400, "<h2>Etsy bağlantısı doğrulanamadı.</h2><p>Güvenlik doğrulaması başarısız. Panelden yeniden başlat.</p>", "text/html; charset=utf-8");
+    try {
+      const body = new URLSearchParams({ grant_type: "authorization_code", client_id: process.env.ETSY_API_KEY || "", redirect_uri: process.env.ETSY_REDIRECT_URI || "", code, code_verifier: etsyOAuth.verifier });
+      const token = await upstream("https://api.etsy.com/v3/public/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString() });
+      etsyOAuth.accessToken = token.access_token;
+      etsyOAuth.refreshToken = token.refresh_token;
+      etsyOAuth.expiresAt = Date.now() + Number(token.expires_in || 3600) * 1000;
+      etsyOAuth.userId = String(token.access_token || "").split(".")[0] || null;
+      etsyOAuth.state = null; etsyOAuth.verifier = null;
+      return out(res, 200, "<h2>Etsy yetkilendirmesi alındı.</h2><p>Bu bağlantı geçici bellekte tutuluyor. Kalıcı bağlantı için erişim/yenileme tokenlarının kalıcı depoya alınması gerekiyor.</p><p>Sellora paneline dönebilirsin.</p>", "text/html; charset=utf-8");
+    } catch (e) { return out(res, e.status || 502, "<h2>Etsy token alınamadı.</h2><p>" + String(e.message).replace(/[<>&"]/g, "") + "</p>", "text/html; charset=utf-8"); }
+  }
+
   if (url.pathname.startsWith("/api/") && !authorized(req))
     return out(res, 401, { error: "Yönetici anahtarı gerekli." });
 
@@ -80,6 +116,29 @@ async function route(req, res) {
         body: JSON.stringify({ file_name: fileName, contents })
       });
       return out(res, 201, { upload: uploaded });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/etsy/oauth/start") {
+    try {
+      const key = etsyKey();
+      const redirect = process.env.ETSY_REDIRECT_URI || "";
+      if (!redirect.startsWith("https://")) return out(res, 503, { error: "ETSY_REDIRECT_URI Render ortamında HTTPS callback adresi olarak tanımlanmalı." });
+      const { verifier, challenge } = pkcePair();
+      etsyOAuth.verifier = verifier;
+      etsyOAuth.state = crypto.randomBytes(24).toString("hex");
+      const params = new URLSearchParams({ response_type: "code", client_id: process.env.ETSY_API_KEY, redirect_uri: redirect, scope: "listings_r listings_w shops_r transactions_r transactions_w", state: etsyOAuth.state, code_challenge: challenge, code_challenge_method: "S256" });
+      return out(res, 200, { authorizationUrl: "https://www.etsy.com/oauth/connect?" + params.toString(), redirectUri: redirect, apiKeyConfigured: !!key });
+    } catch (e) { return out(res, e.status || 503, { error: e.message }); }
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/etsy/shop") {
+    try {
+      const me = await etsyRequest("https://api.etsy.com/v3/application/users/me");
+      const userId = me.user_id || me.userId || etsyOAuth.userId;
+      if (!userId) return out(res, 502, { error: "Etsy kullanıcı kimliği alınamadı." });
+      const shops = await etsyRequest(`https://api.etsy.com/v3/application/users/${userId}/shops`);
+      return out(res, 200, { user: me, shops });
     } catch (e) { return out(res, e.status || 502, { error: e.message }); }
   }
 
