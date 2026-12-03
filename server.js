@@ -430,7 +430,7 @@ async function route(req, res) {
   if (req.method === "GET" && url.pathname === "/api/printify/catalog/preflight") {
     const blueprintId = String(url.searchParams.get("blueprintId") || "5");
     const country = String(url.searchParams.get("country") || "TR").toUpperCase();
-    if (!/^\d+$/.test(blueprintId) || !/^[A-Z]{2}$/.test(country))
+    if (!/^\\d+$/.test(blueprintId) || !/^[A-Z]{2}$/.test(country))
       return out(res, 400, { error: "Geçerli blueprintId ve iki harfli ülke kodu gerekli." });
     try {
       const providers = await upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers.json`, { headers: printifyHeaders() });
@@ -441,22 +441,24 @@ async function route(req, res) {
         ]);
         const rawVariants = variantsResult.status === "fulfilled" ? variantsResult.value : {};
         const variantList = Array.isArray(rawVariants) ? rawVariants :
-          Array.isArray(rawVariants.data) ? rawVariants.data :
           Array.isArray(rawVariants.variants) ? rawVariants.variants :
+          Array.isArray(rawVariants.data) ? rawVariants.data :
           Array.isArray(rawVariants.items) ? rawVariants.items : [];
         const shipping = shippingResult.status === "fulfilled" ? shippingResult.value : {};
         const profiles = Array.isArray(shipping.profiles) ? shipping.profiles :
           Array.isArray(shipping.data?.attributes?.profiles) ? shipping.data.attributes.profiles :
           Array.isArray(shipping.data) ? shipping.data : [];
-        const countryProfiles = profiles.filter(p => Array.isArray(p.countries) && (p.countries.includes(country) || p.countries.includes("REST_OF_THE_WORLD")));
+        const exactCountryProfiles = profiles.filter(p => Array.isArray(p.countries) && p.countries.includes(country));
+        const worldwideFallbackProfiles = profiles.filter(p => Array.isArray(p.countries) && p.countries.includes("REST_OF_THE_WORLD"));
         const printable = variantList.filter(v => Array.isArray(v.placeholders) && v.placeholders.some(p => p.position === "front"));
-        const priced = variantList.filter(v => Number.isFinite(Number(v.price || v.cost || v.printify_price)) && Number(v.price || v.cost || v.printify_price) > 0);
         return {
           providerId: provider.id, provider: provider.title,
           variantsFound: variantList.length, frontPrintVariants: printable.length,
-          productionCostAvailable: priced.length > 0, productionCostFieldCount: priced.length,
-          shippingRecordsForCountry: countryProfiles.length,
-          shippingSample: countryProfiles.slice(0, 3).map(p => ({
+          catalogProductionCostField: false,
+          exactCountryShippingRecords: exactCountryProfiles.length,
+          worldwideFallbackShippingRecords: worldwideFallbackProfiles.length,
+          shippingSample: [...exactCountryProfiles, ...worldwideFallbackProfiles].slice(0, 3).map(p => ({
+            matchType: p.countries.includes(country) ? "exact_country" : "rest_of_world_fallback",
             countries: p.countries,
             firstItem: p.first_item, additionalItems: p.additional_items,
             variantCount: Array.isArray(p.variant_ids) ? p.variant_ids.length : 0
@@ -466,12 +468,15 @@ async function route(req, res) {
           shippingLookupError: shippingResult.status === "rejected" ? shippingResult.reason.message : null
         };
       }));
-      const canCreate = results.some(x => x.productionCostAvailable && x.frontPrintVariants > 0 && x.shippingRecordsForCountry > 0);
+      const hasExactShipping = results.some(x => x.exactCountryShippingRecords > 0);
+      const hasWorldwideFallback = results.some(x => x.worldwideFallbackShippingRecords > 0);
       return out(res, 200, {
         blueprintId: Number(blueprintId), country, providers: results,
-        productCreationReady: canCreate,
-        blockedReason: canCreate ? null : "Varyant ve Türkiye kargo bilgisi okundu; ancak katalog yanıtında doğrulanmış üretim maliyeti yok. Tahmini maliyetle ürün oluşturulmadı.",
-        source: "Printify V1 catalog variants (including out-of-stock) + V1 shipping profiles"
+        productCreationReady: false,
+        productionCostSource: "Printify V1 catalog variants endpoint does not expose a production-cost field; variant price is supplied by the merchant when creating a shop product.",
+        shippingCoverage: hasExactShipping ? "exact_country_profile_available" : hasWorldwideFallback ? "REST_OF_THE_WORLD_fallback_only" : "no_country_profile_found",
+        blockedReason: "Printify katalog API'si varyant kimliği ve baskı alanlarını sağlıyor; üretim maliyetini sağlamıyor. Türkiye için ayrıca ülkeye özel kargo profili bulunup bulunmadığı ayrıştırıldı. Maliyet doğrulanmadan ürün oluşturulmadı.",
+        source: "Printify V1 catalog variants and shipping profiles"
       });
     } catch (e) { return out(res, e.status || 502, { error: e.message }); }
   }
