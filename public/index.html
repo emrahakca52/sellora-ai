@@ -33,7 +33,8 @@
   </section>
 </main><script>
 
-const $ = s => document.querySelector(s);\nlet latestUploadId = null;
+const $ = s => document.querySelector(s);
+let latestUploadId = null;
 async function api(url, opts = {}) {
  const response = await fetch(url,{credentials:'same-origin',...opts,headers:{...(opts.headers||{})}});
  const data=await response.json().catch(()=>({error:'Sunucu yanıtı okunamadı.'}));
