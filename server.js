@@ -481,6 +481,71 @@ async function route(req, res) {
     } catch (e) { return out(res, e.status || 502, { error: e.message }); }
   }
 
+  if (req.method === "POST" && url.pathname === "/api/automation/create-printify-draft") {
+    let createdProduct = null;
+    try {
+      const body = await readBody(req, 10000);
+      const shopId = String(body.shopId || "29938430");
+      const uploadId = String(body.uploadId || "");
+      const blueprintId = 5;
+      const providerId = 99;
+      const margin = Number(body.margin ?? 40);
+      if (!/^\\d+$/.test(shopId) || !/^[a-f0-9]{16,40}$/i.test(uploadId) || !Number.isFinite(margin) || margin < 15 || margin > 80)
+        return out(res, 400, { error: "Geçerli Printify görsel kimliği gerekli; kâr marjı %15–80 arasında olmalı." });
+
+      const raw = await upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers/${providerId}/variants.json?show-out-of-stock=0`, { headers: printifyHeaders() });
+      const catalogVariants = Array.isArray(raw) ? raw : Array.isArray(raw.variants) ? raw.variants : [];
+      const selected = catalogVariants.filter(v => Array.isArray(v.placeholders) && v.placeholders.some(p => p.position === "front" && p.decoration_method));
+      if (!selected.length) return out(res, 422, { error: "Printify Choice sağlayıcısında uygun ön baskı varyantı bulunamadı." });
+
+      const variantIds = selected.map(v => Number(v.id)).filter(Number.isInteger);
+      const decoration = selected[0].placeholders.find(p => p.position === "front" && p.decoration_method);
+      const title = "Scenic Route — Original Graphic T-Shirt";
+      const description = "Original geometric landscape artwork, created for EmayStudio52. Made to order. Please review the size guide before ordering.";
+      const productPayload = {
+        title, description, blueprint_id: blueprintId, print_provider_id: providerId,
+        variants: variantIds.map(id => ({ id, price: 999999, is_enabled: true })),
+        print_areas: [{
+          variant_ids: variantIds,
+          placeholders: [{
+            position: "front", decoration_method: decoration.decoration_method,
+            images: [{ id: uploadId, x: 0.5, y: 0.5, scale: 1, angle: 0 }]
+          }]
+        }]
+      };
+      createdProduct = await upstream(`https://api.printify.com/v1/shops/${shopId}/products.json`, {
+        method: "POST", headers: { ...printifyHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify(productPayload)
+      });
+      const productId = String(createdProduct.id || "");
+      if (!productId) throw new Error("Printify ürün oluşturdu ancak ürün kimliği dönmedi.");
+
+      const fullProduct = await upstream(`https://api.printify.com/v1/shops/${shopId}/products/${encodeURIComponent(productId)}.json`, { headers: printifyHeaders() });
+      const pricedVariants = (fullProduct.variants || []).filter(v => v.is_enabled && Number.isFinite(Number(v.cost)) && Number(v.cost) > 0);
+      if (!pricedVariants.length) {
+        return out(res, 202, { productId, state: "COST_NOT_VERIFIED", note: "Ürün Printify hesabında oluşturuldu ancak gerçek üretim maliyeti okunamadı. Fiyat belirlenmedi; Etsy'ye aktarılmadı." });
+      }
+      const updatedVariants = (fullProduct.variants || []).map(v => {
+        if (!v.is_enabled || !Number.isFinite(Number(v.cost)) || Number(v.cost) <= 0) return { id: v.id, price: v.price, is_enabled: !!v.is_enabled };
+        const retail = Math.ceil((Number(v.cost) / (1 - margin / 100)) / 10) * 10;
+        return { id: v.id, price: retail, is_enabled: true };
+      });
+      const repriced = await upstream(`https://api.printify.com/v1/shops/${shopId}/products/${encodeURIComponent(productId)}.json`, {
+        method: "PUT", headers: { ...printifyHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ variants: updatedVariants })
+      });
+      const costs = pricedVariants.map(v => ({ variantId: v.id, title: v.title, productionCost: Number(v.cost) / 100, retailPrice: (updatedVariants.find(x => x.id === v.id)?.price || 0) / 100, currency: "Printify shop currency" }));
+      return out(res, 201, {
+        state: "PRINTIFY_DRAFT_PRICED", productId, productTitle: title,
+        provider: "Printify Choice", blueprintId, variantsCreated: variantIds.length,
+        marginPercent: margin, costs, printifyVisible: fullProduct.visible,
+        etsyPublished: false, note: "Printify ürünü oluşturuldu ve gerçek üretim maliyetine göre fiyatlandı. Etsy'ye aktarılmadı veya yayınlanmadı. Kargo ve Etsy ücretleri henüz bu marja dahil değildir."
+      });
+    } catch (e) {
+      return out(res, e.status || 502, { error: e.message, productCreated: !!createdProduct, productId: createdProduct?.id || null, note: createdProduct ? "Ürün Printify'da oluşmuş olabilir; tekrar denemeden önce ürün listesini kontrol et." : "Ürün oluşturulamadı." });
+    }
+  }
+
   if (req.method === "POST" && url.pathname === "/api/printify/products/create") {
     try {
       const body = await readBody(req, 200000);
