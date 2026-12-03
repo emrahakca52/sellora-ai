@@ -1,205 +1,48 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sellora AI · EmayStudio52</title><style>
 :root{color-scheme:dark}body{margin:0;background:#0d1324;color:#f5f5fa;font:16px system-ui;padding:22px}main{max-width:960px;margin:auto}.card{background:#18233b;border:1px solid #35415d;border-radius:14px;padding:20px;margin:16px 0}input,textarea{display:block;width:100%;box-sizing:border-box;margin:8px 0 14px;padding:12px;border-radius:8px;border:1px solid #47536d;background:#10192c;color:white}button{padding:12px 18px;background:#b8a1ff;color:#171329;border:0;border-radius:8px;font-weight:bold;margin:4px;cursor:pointer}.muted{color:#aebbd1}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:650px){.grid{grid-template-columns:1fr 1fr}body{padding:12px}}
-</style></head><body><main><p class="muted">SELLORA AI · EMAYSTUDIO52</p><h1>Mağaza kontrol paneli</h1><p class="muted">Printify ürünlerini içe aktar · ilan taslaklarını yönet · yayın öncesi incele</p>
-<div class="card"><h2>Bağlantı durumu</h2><div id="status">Yükleniyor…</div><p class="muted">Etsy'de otomatik yayın kapalıdır. Taslaklar senin onayına sunulur.</p></div>
-<div class="card"><h2>Yönetici girişi</h2><label>Şifre<input id="loginPassword" type="password" autocomplete="current-password" placeholder="Yönetici şifresi"></label><button id="loginButton">Giriş yap</button><button id="logoutButton" type="button">Oturumu kapat</button><p id="loginStatus" class="muted">Bir kez giriş yap; oturumun 30 gün açık kalır.</p></div>
-<div class="card"><h2>Etsy mağaza bağlantısı</h2><p class="muted">Etsy API anahtarı ve gizli anahtarı Render ortam değişkenlerine eklendikten sonra mağazanı güvenli OAuth ekranıyla bağla.</p><button id="etsyConnect">Etsy hesabını bağla</button><button id="etsyShop">Etsy mağaza bağlantısını test et</button><pre id="etsyOut" class="muted">Henüz bağlanmadı.</pre></div>
-<div class="card"><h2>Printify ürünleri</h2><div class="row"><button id="shops">Mağazalarımı getir</button><select id="shop" style="flex:1;min-width:180px;padding:12px;background:#10192c;color:white;border:1px solid #47536d;border-radius:8px"><option value="">Önce mağazaları getir</option></select><button id="products">Ürünleri getir</button></div><pre id="productsOut" class="muted">Printify bağlantısı için API token gerekir.</pre></div>
-<div class="card"><h2>Printify katalog araştırması</h2><p class="muted">Mağazanda henüz ürün olmasa da Printify kataloğundaki ürünleri burada arayabilirsin. Önce katalog yüklenir, sonra kategori/ürün adına göre filtrelenir.</p><div class="row"><button id="catalogLoad">Kataloğu yükle</button><input id="catalogQuery" placeholder="Örn. sweatshirt, poster, mug" style="flex:1;min-width:180px;margin:4px"></div><p id="catalogStatus" class="muted">Katalog henüz yüklenmedi.</p><div id="catalogResults"></div></div>
-<div class="card"><h2>Sellora otomatik tasarım üretimi</h2><p class="muted">Sellora özgün, geometrik bir doğa temalı vektör tasarımı oluşturur ve doğrudan Printify medya kütüphanesine yükler. Harici ücretli görsel API kullanılmaz.</p><button id="autoDesign">Tasarımı otomatik üret ve Printify’a yükle</button><p id="autoDesignStatus" class="muted">Yönetici girişi yaptıktan sonra çalıştır.</p></div>
-<div class="card"><h2>Özgün tasarımını Printify'a yükle</h2><p class="muted">PNG/JPG tasarım dosyanı seç. Yükleme sonrası Printify görsel kimliği alınır; henüz ürüne baskı alanı eşleştirme veya Etsy'de yayınlama yapılmaz.</p><input id="artwork" type="file" accept="image/png,image/jpeg"><button id="uploadArtwork">Tasarımı yükle</button><p id="uploadStatus" class="muted">Dosya seçilmedi.</p></div>
-<div class="card"><h2>İlan taslağı oluştur</h2><form id="f"><label>İlan başlığı<input name="title" required maxlength="140"></label><label>Ürün / tasarım açıklaması<textarea name="concept" required></textarea></label><label>Maliyet (USD)<input name="cost" type="number" min="0" step=".01" required></label><label>Hedef brüt marj (%)<input name="margin" type="number" min="0" max="95" value="40" required></label><button>Taslak oluştur</button></form><p id="result" class="muted"></p></div>
-<div class="card"><h2>Taslaklar</h2><button id="refresh">Listeyi yenile</button><pre id="drafts" class="muted">Yönetici anahtarı gir.</pre></div>
-<script>
+</style></head><body><main style="max-width:620px;margin:32px auto;padding:0 16px">
+  <header style="margin-bottom:28px"><p class="muted">EMAYSTUDIO52</p><h1 style="font-size:34px;margin:4px 0">Sellora AI</h1><p class="muted">Ürün hazırlama asistanın</p></header>
+  <section class="card">
+    <h2>Giriş</h2>
+    <label>Yönetici şifresi<input id="loginPassword" type="password" autocomplete="current-password" placeholder="Şifreni gir"></label>
+    <button id="loginButton">Giriş yap</button>
+    <p id="loginStatus" class="muted">Devam etmek için giriş yap.</p>
+  </section>
+  <section class="card">
+    <h2>Yeni tasarım</h2>
+    <p class="muted">Sellora özgün tasarımı hazırlar ve Printify hesabına yükler.</p>
+    <button id="autoDesign" style="width:100%;padding:18px;font-size:18px">Yeni tasarım hazırla</button>
+    <p id="autoDesignStatus" class="muted">Henüz işlem başlatılmadı.</p>
+  </section>
+  <section class="card">
+    <h2>Sonraki aşama</h2>
+    <p class="muted">Tasarım yüklendikten sonra uygun ürün, baskı maliyeti ve Etsy taslağı hazırlama adımları Sellora tarafından yönetilecek. Bu aşamalar tamamlanmadan satışa hazır olduğunu göstermeyeceğiz.</p>
+    <p id="status" class="muted">Bağlantı durumu kontrol ediliyor…</p>
+  </section>
+</main><script>
 
 const $ = s => document.querySelector(s);
 async function api(url, opts = {}) {
-  const response = await fetch(url, { credentials: 'same-origin', ...opts, headers: { ...(opts.headers || {}) } });
-  const data = await response.json().catch(() => ({ error: 'Sunucu yanıtı okunamadı.' }));
-  if (!response.ok) throw new Error(data.error || 'İstek başarısız.');
-  return data;
+ const response = await fetch(url,{credentials:'same-origin',...opts,headers:{...(opts.headers||{})}});
+ const data=await response.json().catch(()=>({error:'Sunucu yanıtı okunamadı.'}));
+ if(!response.ok) throw new Error(data.error||'İstek başarısız.');
+ return data;
 }
-function esc(value) {
-  return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-}
-async function status() {
-  try {
-    const data = await api('/api/status');
-    $('#status').innerHTML = '<div class="grid">' + Object.entries(data.integrations || {}).map(([key, value]) => '<div><b>' + esc(key.toUpperCase()) + '</b><br><span class="muted">' + (value ? 'Kimlik bilgisi tanımlı' : 'Bağlantı bilgisi eksik') + '</span></div>').join('') + '</div><p class="muted">Taslak sayısı: ' + data.draftCount + '</p>';
-  } catch (error) { $('#status').textContent = error.message; }
-}
-async function loadDrafts() {
-  try {
-    const data = await api('/api/drafts');
-    $('#drafts').textContent = (data.drafts || []).map(item => item.title + ' — önerilen fiyat: $' + Number(item.suggestedPrice).toFixed(2) + ' — ' + item.status).join('\n') || 'Henüz taslak yok.';
-  } catch (error) { $('#drafts').textContent = error.message; }
-}
-$('#loginButton').addEventListener('click', async () => {
-  const button = $('#loginButton');
-  const message = $('#loginStatus');
-  button.disabled = true;
-  message.textContent = 'Giriş kontrol ediliyor…';
-  try {
-    const data = await api('/api/login', { method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({ password: $('#loginPassword').value }) });
-    $('#loginPassword').value = '';
-    message.textContent = 'Giriş başarılı. Oturum açıldı.';
-    await loadDrafts();
-  } catch (error) { message.textContent = error.message; }
-  finally { button.disabled = false; }
+$('#loginButton').addEventListener('click',async()=>{
+ const button=$('#loginButton'), message=$('#loginStatus');button.disabled=true;message.textContent='Kontrol ediliyor…';
+ try{await api('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:$('#loginPassword').value})});$('#loginPassword').value='';message.textContent='Giriş başarılı. Artık tasarım hazırlayabilirsin.';}
+ catch(e){message.textContent=e.message;}
+ finally{button.disabled=false;}
 });
-$('#logoutButton').addEventListener('click', async () => {
-  try { await api('/api/logout', { method: 'POST' }); $('#loginStatus').textContent = 'Oturum kapatıldı.'; $('#drafts').textContent = 'Yeniden giriş yap.'; }
-  catch (error) { $('#loginStatus').textContent = error.message; }
+$('#autoDesign').addEventListener('click',async()=>{
+ const button=$('#autoDesign'),message=$('#autoDesignStatus');button.disabled=true;message.textContent='Tasarım hazırlanıyor ve Printify’a yükleniyor…';
+ try{
+  const data=await api('/api/design/generate-and-upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({theme:'scenic'})});
+  const id=data.upload&&data.upload.id;
+  message.textContent=id?'Tasarım Printify’a yüklendi. Görsel kodu: '+id+'. Ürün henüz oluşturulmadı.':'Printify yanıt verdi ancak görsel kodu dönmedi.';
+ }catch(e){message.textContent='İşlem tamamlanamadı: '+e.message;}
+ finally{button.disabled=false;}
 });
-$('#etsyConnect').addEventListener('click', async () => {
-  try { const data = await api('/api/etsy/oauth/start'); location.href = data.authorizationUrl; }
-  catch (error) { $('#etsyOut').textContent = error.message; }
-});
-$('#etsyShop').addEventListener('click', async () => {
-  try { $('#etsyOut').textContent = JSON.stringify(await api('/api/etsy/shop'), null, 2); }
-  catch (error) { $('#etsyOut').textContent = error.message; }
-});
-$('#shops').addEventListener('click', async () => {
-  const button = $('#shops'); button.disabled = true;
-  try {
-    const data = await api('/api/printify/shops');
-    const shops = Array.isArray(data.shops) ? data.shops : [];
-    $('#shop').innerHTML = '<option value="">Mağaza seç</option>' + shops.map(shop => '<option value="' + esc(shop.id) + '">' + esc(shop.title || 'Printify mağazası') + ' (' + esc(shop.id) + ')</option>').join('');
-    if (shops.length) { $('#shop').value = String(shops[0].id); $('#productsOut').textContent = shops.length + ' mağaza bulundu.'; }
-    else $('#productsOut').textContent = 'Printify mağazası bulunamadı.';
-  } catch (error) { $('#productsOut').textContent = error.message; }
-  finally { button.disabled = false; }
-});
-$('#products').addEventListener('click', async () => {
-  try {
-    if (!$('#shop').value) throw new Error('Önce mağaza seç.');
-    const data = await api('/api/printify/products?shopId=' + encodeURIComponent($('#shop').value));
-    $('#productsOut').textContent = (data.data || []).map(product => product.title + ' | ' + product.id + ' | ' + (product.visible ? 'Yayında' : 'Taslak')).join('\n') || 'Henüz ürün yok.';
-  } catch (error) { $('#productsOut').textContent = error.message; }
-});
-let catalogItems = [];
-function renderCatalog() {
-  const query = $('#catalogQuery').value.trim().toLocaleLowerCase('tr');
-  const matches = catalogItems.filter(item => [item.title, item.brand, item.model].filter(Boolean).join(' ').toLocaleLowerCase('tr').includes(query)).slice(0, 60);
-  $('#catalogResults').innerHTML = matches.map(item => '<div style="padding:10px 0;border-top:1px solid #35415d"><b>' + esc(item.title) + '</b><div class="muted">' + esc([item.brand, item.model].filter(Boolean).join(' · ')) + ' | Blueprint: ' + esc(item.id) + '</div><button data-blueprint="' + esc(item.id) + '">Baskı sağlayıcılarını gör</button><div class="muted" id="providers-' + esc(item.id) + '"></div></div>').join('') || '<p class="muted">Eşleşme bulunamadı.</p>';
-}
-$('#catalogLoad').addEventListener('click', async () => {
-  const button = $('#catalogLoad'); button.disabled = true;
-  try {
-    const data = await api('/api/printify/catalog/blueprints');
-    catalogItems = Array.isArray(data.blueprints) ? data.blueprints : (data.blueprints && data.blueprints.data) || [];
-    renderCatalog(); $('#catalogStatus').textContent = catalogItems.length + ' katalog ürünü yüklendi.';
-  } catch (error) { $('#catalogStatus').textContent = error.message; }
-  finally { button.disabled = false; }
-});
-$('#catalogQuery').addEventListener('input', renderCatalog);
-$('#catalogResults').addEventListener('click', async event => {
-  const target = event.target;
-  const blueprint = target && target.dataset && target.dataset.blueprint;
-  const variantsBlueprint = target && target.dataset && target.dataset.variantsBlueprint;
-  const providerId = target && target.dataset && target.dataset.provider;
-  const createBlueprint = target && target.dataset && target.dataset.createBlueprint;
-  const createProvider = target && target.dataset && target.dataset.createProvider;
-  if (blueprint) {
-    const box = $('#providers-' + blueprint); box.textContent = 'Baskı sağlayıcıları yükleniyor…';
-    try {
-      const data = await api('/api/printify/catalog/providers?blueprintId=' + encodeURIComponent(blueprint));
-      const providers = Array.isArray(data.providers) ? data.providers : (data.providers && data.providers.data) || [];
-      box.innerHTML = providers.map(provider => '<div style="padding:8px 0;border-top:1px solid #35415d"><b>' + esc(provider.title || provider.name || ('Sağlayıcı ' + provider.id)) + '</b> <button data-variants-blueprint="' + esc(blueprint) + '" data-provider="' + esc(provider.id) + '">Varyantları seç</button></div>').join('') || 'Sağlayıcı bulunamadı.';
-    } catch (error) { box.textContent = error.message; }
-    return;
-  }
-  if (variantsBlueprint && providerId) {
-    const box = $('#providers-' + variantsBlueprint); box.textContent = 'Varyantlar yükleniyor…';
-    try {
-      const data = await api('/api/printify/catalog/variants?blueprintId=' + encodeURIComponent(variantsBlueprint) + '&providerId=' + encodeURIComponent(providerId));
-      const variants = Array.isArray(data.variants) ? data.variants : (data.variants && data.variants.variants) || (data.variants && data.variants.data) || [];
-      const eligible = variants.filter(v => Array.isArray(v.placeholders) && v.placeholders.length);
-      const rows = eligible.slice(0, 100).map(v => {
-        const cost = Number(v.price);
-        const costText = Number.isFinite(cost) && cost > 0 ? '$' + (cost / 100).toFixed(2) : 'maliyet bilgisi yok';
-        return '<label style="display:block;margin:6px 0"><input type="checkbox" data-variant="' + esc(JSON.stringify(v)) + '" checked style="display:inline;width:auto;margin:0 8px 0 0">' + esc(v.title || ('Varyant ' + v.id)) + ' · ' + costText + '</label>';
-      }).join('');
-      box.innerHTML = '<label>Ürün başlığı<input id="sellora-title-' + variantsBlueprint + '" maxlength="140" value="' + esc((catalogItems.find(x => String(x.id) === String(variantsBlueprint)) || {}).title || 'EmayStudio52 Original Design') + '"></label><label>Açıklama<textarea id="sellora-desc-' + variantsBlueprint + '">Original artwork made to order. Printed and shipped by our disclosed production partner.</textarea></label><label>Hedef brüt marj (%)<input id="sellora-margin-' + variantsBlueprint + '" type="number" min="0" max="95" value="40"></label><div id="sellora-variants-' + variantsBlueprint + '">' + rows + '</div><button data-create-blueprint="' + variantsBlueprint + '" data-create-provider="' + providerId + '">Seçilen varyantlarla Printify ürünü oluştur</button><p id="sellora-create-status-' + variantsBlueprint + '" class="muted">' + (eligible.length ? 'Maliyetler kontrol edilecek. Tasarım görseli yüklenmiş olmalı.' : 'Bu sağlayıcıda baskı alanı tanımlı varyant bulunamadı.') + '</p>';
-    } catch (error) { box.textContent = error.message; }
-    return;
-  }
-  if (createBlueprint && createProvider) {
-    const message = $('#sellora-create-status-' + createBlueprint);
-    const imageId = $('#uploadStatus').dataset.imageId;
-    if (!imageId) { message.textContent = 'Önce otomatik tasarım üretip Printify’a yükle.'; return; }
-    const selected = [...document.querySelectorAll('#sellora-variants-' + createBlueprint + ' input[data-variant]:checked')].map(input => JSON.parse(input.dataset.variant));
-    if (!selected.length) { message.textContent = 'En az bir varyant seç.'; return; }
-    if (selected.some(v => !Number.isFinite(Number(v.price)) || Number(v.price) <= 0)) {
-      message.textContent = 'Printify katalog yanıtında varyant üretim maliyeti bulunmuyor. Yanlış fiyatla ürün açmamak için işlem durduruldu.';
-      return;
-    }
-    const margin = Number($('#sellora-margin-' + createBlueprint).value);
-    if (!Number.isFinite(margin) || margin < 0 || margin > 95) { message.textContent = 'Brüt marj %0–95 arasında olmalı.'; return; }
-    if (!$('#shop').value) { message.textContent = 'Önce Printify mağazalarını getir ve mağaza seç.'; return; }
-    const printAreas = {};
-    for (const variant of selected) for (const placeholder of variant.placeholders || []) {
-      const key = placeholder.position + '|' + placeholder.decoration_method;
-      if (!printAreas[key]) printAreas[key] = { variant_ids: [], placeholders: [{ position: placeholder.position, decoration_method: placeholder.decoration_method, images: [{ id: imageId, x: 0.5, y: 0.5, scale: 1, angle: 0 }] }] };
-      printAreas[key].variant_ids.push(variant.id);
-    }
-    const product = {
-      title: $('#sellora-title-' + createBlueprint).value.trim(),
-      description: $('#sellora-desc-' + createBlueprint).value.trim(),
-      blueprint_id: Number(createBlueprint),
-      print_provider_id: Number(createProvider),
-      variants: selected.map(v => ({ id: v.id, price: Math.ceil(Number(v.price) / (1 - margin / 100)), is_enabled: true })),
-      print_areas: Object.values(printAreas)
-    };
-    message.textContent = 'Printify ürünü oluşturuluyor…';
-    try {
-      const result = await api('/api/printify/products/create', { method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({ shopId: $('#shop').value, product }) });
-      message.textContent = 'Printify ürünü oluşturuldu. Ürün ID: ' + (result.product && result.product.id || 'oluşturuldu') + '. Etsy’ye otomatik yayınlanmadı.';
-      $('#productsOut').textContent = 'Ürün oluşturuldu. Etsy taslağı ve yayın ayarı sonraki aşamada yapılacak.';
-    } catch (error) { message.textContent = 'Ürün oluşturulamadı: ' + error.message; }
-  }
-});
-$('#autoDesign').addEventListener('click', async () => {
-  const button = $('#autoDesign'), message = $('#autoDesignStatus'); button.disabled = true;
-  message.textContent = 'Özgün tasarım hazırlanıyor ve Printify’a gönderiliyor…';
-  try {
-    const data = await api('/api/design/generate-and-upload', { method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({theme:'scenic'}) });
-    const imageId = (data.upload && data.upload.id) || (data.upload && data.upload.image && data.upload.image.id) || '';
-    $('#uploadStatus').dataset.imageId = imageId;
-    message.textContent = 'Printify yanıtı alındı. Görsel ID: ' + (imageId || 'yanıtta kimlik dönmedi') + '. ' + (data.note || '');
-    if (imageId) $('#uploadStatus').textContent = 'Otomatik tasarım Printify’a yüklendi. Görsel ID: ' + imageId;
-  } catch (error) { message.textContent = 'İşlem başarısız: ' + error.message; }
-  finally { button.disabled = false; }
-});
-$('#uploadArtwork').addEventListener('click', async () => {
-  const file = $('#artwork').files[0];
-  if (!file) { $('#uploadStatus').textContent = 'Önce PNG veya JPG seç.'; return; }
-  if (!['image/png','image/jpeg'].includes(file.type) || file.size > 10 * 1024 * 1024) { $('#uploadStatus').textContent = 'PNG/JPG ve en fazla 10 MB dosya seç.'; return; }
-  const button = $('#uploadArtwork'); button.disabled = true;
-  try {
-    const contents = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
-      reader.onerror = () => reject(new Error('Dosya okunamadı.'));
-      reader.readAsDataURL(file);
-    });
-    const data = await api('/api/printify/uploads', { method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({fileName:file.name, contents}) });
-    const imageId = data.upload && data.upload.id || '';
-    $('#uploadStatus').dataset.imageId = imageId;
-    $('#uploadStatus').textContent = 'Tasarım yüklendi. Görsel ID: ' + (imageId || 'alındı');
-  } catch (error) { $('#uploadStatus').textContent = 'Yükleme hatası: ' + error.message; }
-  finally { button.disabled = false; }
-});
-$('#f').addEventListener('submit', async event => {
-  event.preventDefault();
-  try {
-    const body = Object.fromEntries(new FormData(event.target));
-    const data = await api('/api/drafts', { method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify(body) });
-    $('#result').textContent = 'Taslak oluşturuldu. Önerilen fiyat: $' + data.draft.suggestedPrice;
-    event.target.reset(); await status(); await loadDrafts();
-  } catch (error) { $('#result').textContent = error.message; }
-});
-$('#refresh').addEventListener('click', loadDrafts);
-status();
+(async()=>{try{const d=await api('/api/status');const x=d.integrations||{};$('#status').textContent='Printify: '+(x.printify?'bağlı':'bağlantı gerekli')+' · Etsy: '+(x.etsy?'bağlı':'bağlantı gerekli');}catch(e){$('#status').textContent=e.message;}})();
 
 </script></main></body></html>
