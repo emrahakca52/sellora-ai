@@ -94,14 +94,70 @@ $('#catalogLoad').addEventListener('click', async () => {
 });
 $('#catalogQuery').addEventListener('input', renderCatalog);
 $('#catalogResults').addEventListener('click', async event => {
-  const id = event.target && event.target.dataset && event.target.dataset.blueprint;
-  if (!id) return;
-  const box = $('#providers-' + id); box.textContent = 'Sağlayıcılar yükleniyor…';
-  try {
-    const data = await api('/api/printify/catalog/providers?blueprintId=' + encodeURIComponent(id));
-    const providers = Array.isArray(data.providers) ? data.providers : (data.providers && data.providers.data) || [];
-    box.innerHTML = providers.map(provider => '<p>' + esc(provider.title || provider.name) + ' — ID: ' + esc(provider.id) + '</p>').join('') || 'Sağlayıcı bulunamadı.';
-  } catch (error) { box.textContent = error.message; }
+  const target = event.target;
+  const blueprint = target && target.dataset && target.dataset.blueprint;
+  const variantsBlueprint = target && target.dataset && target.dataset.variantsBlueprint;
+  const providerId = target && target.dataset && target.dataset.provider;
+  const createBlueprint = target && target.dataset && target.dataset.createBlueprint;
+  const createProvider = target && target.dataset && target.dataset.createProvider;
+  if (blueprint) {
+    const box = $('#providers-' + blueprint); box.textContent = 'Baskı sağlayıcıları yükleniyor…';
+    try {
+      const data = await api('/api/printify/catalog/providers?blueprintId=' + encodeURIComponent(blueprint));
+      const providers = Array.isArray(data.providers) ? data.providers : (data.providers && data.providers.data) || [];
+      box.innerHTML = providers.map(provider => '<div style="padding:8px 0;border-top:1px solid #35415d"><b>' + esc(provider.title || provider.name || ('Sağlayıcı ' + provider.id)) + '</b> <button data-variants-blueprint="' + esc(blueprint) + '" data-provider="' + esc(provider.id) + '">Varyantları seç</button></div>').join('') || 'Sağlayıcı bulunamadı.';
+    } catch (error) { box.textContent = error.message; }
+    return;
+  }
+  if (variantsBlueprint && providerId) {
+    const box = $('#providers-' + variantsBlueprint); box.textContent = 'Varyantlar yükleniyor…';
+    try {
+      const data = await api('/api/printify/catalog/variants?blueprintId=' + encodeURIComponent(variantsBlueprint) + '&providerId=' + encodeURIComponent(providerId));
+      const variants = Array.isArray(data.variants) ? data.variants : (data.variants && data.variants.variants) || (data.variants && data.variants.data) || [];
+      const eligible = variants.filter(v => Array.isArray(v.placeholders) && v.placeholders.length);
+      const rows = eligible.slice(0, 100).map(v => {
+        const cost = Number(v.price);
+        const costText = Number.isFinite(cost) && cost > 0 ? '$' + (cost / 100).toFixed(2) : 'maliyet bilgisi yok';
+        return '<label style="display:block;margin:6px 0"><input type="checkbox" data-variant="' + esc(JSON.stringify(v)) + '" checked style="display:inline;width:auto;margin:0 8px 0 0">' + esc(v.title || ('Varyant ' + v.id)) + ' · ' + costText + '</label>';
+      }).join('');
+      box.innerHTML = '<label>Ürün başlığı<input id="sellora-title-' + variantsBlueprint + '" maxlength="140" value="' + esc((catalogItems.find(x => String(x.id) === String(variantsBlueprint)) || {}).title || 'EmayStudio52 Original Design') + '"></label><label>Açıklama<textarea id="sellora-desc-' + variantsBlueprint + '">Original artwork made to order. Printed and shipped by our disclosed production partner.</textarea></label><label>Hedef brüt marj (%)<input id="sellora-margin-' + variantsBlueprint + '" type="number" min="0" max="95" value="40"></label><div id="sellora-variants-' + variantsBlueprint + '">' + rows + '</div><button data-create-blueprint="' + variantsBlueprint + '" data-create-provider="' + providerId + '">Seçilen varyantlarla Printify ürünü oluştur</button><p id="sellora-create-status-' + variantsBlueprint + '" class="muted">' + (eligible.length ? 'Maliyetler kontrol edilecek. Tasarım görseli yüklenmiş olmalı.' : 'Bu sağlayıcıda baskı alanı tanımlı varyant bulunamadı.') + '</p>';
+    } catch (error) { box.textContent = error.message; }
+    return;
+  }
+  if (createBlueprint && createProvider) {
+    const message = $('#sellora-create-status-' + createBlueprint);
+    const imageId = $('#uploadStatus').dataset.imageId;
+    if (!imageId) { message.textContent = 'Önce otomatik tasarım üretip Printify’a yükle.'; return; }
+    const selected = [...document.querySelectorAll('#sellora-variants-' + createBlueprint + ' input[data-variant]:checked')].map(input => JSON.parse(input.dataset.variant));
+    if (!selected.length) { message.textContent = 'En az bir varyant seç.'; return; }
+    if (selected.some(v => !Number.isFinite(Number(v.price)) || Number(v.price) <= 0)) {
+      message.textContent = 'Printify katalog yanıtında varyant üretim maliyeti bulunmuyor. Yanlış fiyatla ürün açmamak için işlem durduruldu.';
+      return;
+    }
+    const margin = Number($('#sellora-margin-' + createBlueprint).value);
+    if (!Number.isFinite(margin) || margin < 0 || margin > 95) { message.textContent = 'Brüt marj %0–95 arasında olmalı.'; return; }
+    if (!$('#shop').value) { message.textContent = 'Önce Printify mağazalarını getir ve mağaza seç.'; return; }
+    const printAreas = {};
+    for (const variant of selected) for (const placeholder of variant.placeholders || []) {
+      const key = placeholder.position + '|' + placeholder.decoration_method;
+      if (!printAreas[key]) printAreas[key] = { variant_ids: [], placeholders: [{ position: placeholder.position, decoration_method: placeholder.decoration_method, images: [{ id: imageId, x: 0.5, y: 0.5, scale: 1, angle: 0 }] }] };
+      printAreas[key].variant_ids.push(variant.id);
+    }
+    const product = {
+      title: $('#sellora-title-' + createBlueprint).value.trim(),
+      description: $('#sellora-desc-' + createBlueprint).value.trim(),
+      blueprint_id: Number(createBlueprint),
+      print_provider_id: Number(createProvider),
+      variants: selected.map(v => ({ id: v.id, price: Math.ceil(Number(v.price) / (1 - margin / 100)), is_enabled: true })),
+      print_areas: Object.values(printAreas)
+    };
+    message.textContent = 'Printify ürünü oluşturuluyor…';
+    try {
+      const result = await api('/api/printify/products/create', { method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({ shopId: $('#shop').value, product }) });
+      message.textContent = 'Printify ürünü oluşturuldu. Ürün ID: ' + (result.product && result.product.id || 'oluşturuldu') + '. Etsy’ye otomatik yayınlanmadı.';
+      $('#productsOut').textContent = 'Ürün oluşturuldu. Etsy taslağı ve yayın ayarı sonraki aşamada yapılacak.';
+    } catch (error) { message.textContent = 'Ürün oluşturulamadı: ' + error.message; }
+  }
 });
 $('#autoDesign').addEventListener('click', async () => {
   const button = $('#autoDesign'), message = $('#autoDesignStatus'); button.disabled = true;
