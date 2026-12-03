@@ -434,30 +434,34 @@ async function route(req, res) {
       return out(res, 400, { error: "Geçerli blueprintId ve iki harfli ülke kodu gerekli." });
     try {
       const providers = await upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers.json`, { headers: printifyHeaders() });
-      const results = await Promise.all((Array.isArray(providers) ? providers : []).map(async provider => {
+      const results = await Promise.all((Array.isArray(providers) ? providers : providers.data || []).map(async provider => {
         const [variantsResult, shippingResult] = await Promise.allSettled([
-          upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers/${provider.id}/variants.json`, { headers: printifyHeaders() }),
-          upstream(`https://api.printify.com/v2/catalog/blueprints/${blueprintId}/print_providers/${provider.id}/shipping/standard.json`, { headers: printifyHeaders() })
+          upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers/${provider.id}/variants.json?show-out-of-stock=1`, { headers: printifyHeaders() }),
+          upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers/${provider.id}/shipping.json`, { headers: printifyHeaders() })
         ]);
-        const variants = variantsResult.status === "fulfilled" ? variantsResult.value : [];
-        const variantList = Array.isArray(variants) ? variants : (variants.data || []);
+        const rawVariants = variantsResult.status === "fulfilled" ? variantsResult.value : {};
+        const variantList = Array.isArray(rawVariants) ? rawVariants :
+          Array.isArray(rawVariants.data) ? rawVariants.data :
+          Array.isArray(rawVariants.variants) ? rawVariants.variants :
+          Array.isArray(rawVariants.items) ? rawVariants.items : [];
         const shipping = shippingResult.status === "fulfilled" ? shippingResult.value : {};
-        const shippingList = Array.isArray(shipping.data) ? shipping.data : [];
-        const countryShipping = shippingList.filter(x => String(x.attributes?.country?.code || "").toUpperCase() === country);
+        const profiles = Array.isArray(shipping.profiles) ? shipping.profiles :
+          Array.isArray(shipping.data?.attributes?.profiles) ? shipping.data.attributes.profiles :
+          Array.isArray(shipping.data) ? shipping.data : [];
+        const countryProfiles = profiles.filter(p => Array.isArray(p.countries) && (p.countries.includes(country) || p.countries.includes("REST_OF_THE_WORLD")));
         const printable = variantList.filter(v => Array.isArray(v.placeholders) && v.placeholders.some(p => p.position === "front"));
-        const priced = variantList.filter(v => Number.isFinite(Number(v.price)) && Number(v.price) > 0);
+        const priced = variantList.filter(v => Number.isFinite(Number(v.price || v.cost || v.printify_price)) && Number(v.price || v.cost || v.printify_price) > 0);
         return {
           providerId: provider.id, provider: provider.title,
           variantsFound: variantList.length, frontPrintVariants: printable.length,
-          productionCostAvailable: priced.length > 0,
-          productionCostFieldCount: priced.length,
-          shippingRecordsForCountry: countryShipping.length,
-          shippingSample: countryShipping.slice(0, 3).map(x => ({
-            variantId: x.attributes?.variantId,
-            firstItem: x.attributes?.shippingCost?.firstItem,
-            additionalItems: x.attributes?.shippingCost?.additionalItems,
-            handlingTime: x.attributes?.handlingTime
+          productionCostAvailable: priced.length > 0, productionCostFieldCount: priced.length,
+          shippingRecordsForCountry: countryProfiles.length,
+          shippingSample: countryProfiles.slice(0, 3).map(p => ({
+            countries: p.countries,
+            firstItem: p.first_item, additionalItems: p.additional_items,
+            variantCount: Array.isArray(p.variant_ids) ? p.variant_ids.length : 0
           })),
+          variantResponseKeys: rawVariants && typeof rawVariants === "object" && !Array.isArray(rawVariants) ? Object.keys(rawVariants) : [],
           variantLookupError: variantsResult.status === "rejected" ? variantsResult.reason.message : null,
           shippingLookupError: shippingResult.status === "rejected" ? shippingResult.reason.message : null
         };
@@ -466,8 +470,8 @@ async function route(req, res) {
       return out(res, 200, {
         blueprintId: Number(blueprintId), country, providers: results,
         productCreationReady: canCreate,
-        blockedReason: canCreate ? null : "Printify katalog yanıtında doğrulanmış üretim maliyeti bulunamadı veya hedef ülke kargo verisi eksik. Sıfır/varsayımsal maliyetle ürün oluşturulmadı.",
-        source: "Printify V1 catalog variants + V2 standard shipping"
+        blockedReason: canCreate ? null : "Varyant ve Türkiye kargo bilgisi okundu; ancak katalog yanıtında doğrulanmış üretim maliyeti yok. Tahmini maliyetle ürün oluşturulmadı.",
+        source: "Printify V1 catalog variants (including out-of-stock) + V1 shipping profiles"
       });
     } catch (e) { return out(res, e.status || 502, { error: e.message }); }
   }
