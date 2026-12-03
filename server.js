@@ -430,7 +430,7 @@ async function route(req, res) {
   if (req.method === "GET" && url.pathname === "/api/printify/catalog/preflight") {
     const blueprintId = String(url.searchParams.get("blueprintId") || "5");
     const country = String(url.searchParams.get("country") || "TR").toUpperCase();
-    if (!/^\\d+$/.test(blueprintId) || !/^[A-Z]{2}$/.test(country))
+    if (!/^\d+$/.test(blueprintId) || !/^[A-Z]{2}$/.test(country))
       return out(res, 400, { error: "Geçerli blueprintId ve iki harfli ülke kodu gerekli." });
     try {
       const providers = await upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers.json`, { headers: printifyHeaders() });
