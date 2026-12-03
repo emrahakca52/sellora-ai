@@ -60,6 +60,14 @@ function etsyBearer() {
   return token.includes(".") ? token : (etsyOAuth.userId ? etsyOAuth.userId + "." + token : token);
 }
 async function etsyRequest(url, options = {}) {
+  if (!process.env.ETSY_ACCESS_TOKEN && etsyOAuth.refreshToken && etsyOAuth.expiresAt && Date.now() > etsyOAuth.expiresAt - 60000) {
+    const body = new URLSearchParams({ grant_type: "refresh_token", client_id: process.env.ETSY_API_KEY || "", refresh_token: etsyOAuth.refreshToken });
+    const renewed = await upstream("https://api.etsy.com/v3/public/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString() });
+    etsyOAuth.accessToken = renewed.access_token;
+    etsyOAuth.refreshToken = renewed.refresh_token || etsyOAuth.refreshToken;
+    etsyOAuth.expiresAt = Date.now() + Number(renewed.expires_in || 3600) * 1000;
+    etsyOAuth.userId = String(renewed.access_token || "").split(".")[0] || etsyOAuth.userId;
+  }
   return upstream(url, { ...options, headers: { "x-api-key": etsyKey(), Authorization: "Bearer " + etsyBearer(), ...(options.headers || {}) } });
 }
 function pkcePair() {
@@ -76,7 +84,7 @@ async function route(req, res) {
     return out(res, 200, {
       shop: "EmayStudio52", draftCount: drafts.length, publishingEnabled: false,
       integrations: {
-        etsy: !!(process.env.ETSY_API_KEY && process.env.ETSY_SHARED_SECRET && process.env.ETSY_ACCESS_TOKEN),
+        etsy: !!(process.env.ETSY_API_KEY && process.env.ETSY_SHARED_SECRET && (process.env.ETSY_ACCESS_TOKEN || etsyOAuth.accessToken)),
         printify: !!process.env.PRINTIFY_API_TOKEN,
         cj: !!(process.env.CJ_ACCESS_TOKEN || process.env.CJ_API_KEY),
         openai: !!process.env.OPENAI_API_KEY
@@ -134,8 +142,7 @@ async function route(req, res) {
 
   if (req.method === "GET" && url.pathname === "/api/etsy/shop") {
     try {
-      const me = await etsyRequest("https://api.etsy.com/v3/application/users/me");
-      const userId = me.user_id || me.userId || etsyOAuth.userId;
+      const userId = etsyOAuth.userId || String(process.env.ETSY_ACCESS_TOKEN || "").split(".")[0];
       if (!userId) return out(res, 502, { error: "Etsy kullanıcı kimliği alınamadı." });
       const shops = await etsyRequest(`https://api.etsy.com/v3/application/users/${userId}/shops`);
       return out(res, 200, { user: me, shops });
