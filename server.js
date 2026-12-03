@@ -57,7 +57,7 @@ async function route(req, res) {
     return out(res, 200, {
       shop: "EmayStudio52", draftCount: drafts.length, publishingEnabled: false,
       integrations: {
-        etsy: !!(process.env.ETSY_API_KEY && process.env.ETSY_ACCESS_TOKEN),
+        etsy: !!(process.env.ETSY_API_KEY && process.env.ETSY_SHARED_SECRET && process.env.ETSY_ACCESS_TOKEN),
         printify: !!process.env.PRINTIFY_API_TOKEN,
         cj: !!(process.env.CJ_ACCESS_TOKEN || process.env.CJ_API_KEY),
         openai: !!process.env.OPENAI_API_KEY
@@ -86,11 +86,11 @@ async function route(req, res) {
   }
 
   if (req.method === "GET" && url.pathname === "/api/etsy/me") {
-    if (!process.env.ETSY_API_KEY || !process.env.ETSY_ACCESS_TOKEN)
+    if (!process.env.ETSY_API_KEY || !process.env.ETSY_SHARED_SECRET || !process.env.ETSY_ACCESS_TOKEN)
       return out(res, 503, { error: "ETSY_API_KEY ve ETSY_ACCESS_TOKEN tanımlanmalı." });
     try {
       const me = await upstream("https://openapi.etsy.com/v3/application/users/me", {
-        headers: { "x-api-key": process.env.ETSY_API_KEY, Authorization: `Bearer ${process.env.ETSY_ACCESS_TOKEN}` }
+        headers: { "x-api-key": process.env.ETSY_API_KEY + ":" + process.env.ETSY_SHARED_SECRET, Authorization: `Bearer ${process.env.ETSY_ACCESS_TOKEN}` }
       });
       return out(res, 200, { connected: true, userId: me.user_id || me.userId || null });
     } catch (e) { return out(res, e.status || 502, { error: e.message }); }
