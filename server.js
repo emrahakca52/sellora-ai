@@ -68,6 +68,21 @@ async function route(req, res) {
   if (url.pathname.startsWith("/api/") && !authorized(req))
     return out(res, 401, { error: "Yönetici anahtarı gerekli." });
 
+  if (req.method === "POST" && url.pathname === "/api/printify/uploads") {
+    try {
+      const body = await readBody(req, 15000000);
+      const fileName = String(body.fileName || "sellora-design.png").slice(0, 180);
+      const contents = String(body.contents || "");
+      if (!contents || contents.length > 14000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(contents))
+        return out(res, 400, { error: "Geçerli base64 görsel içeriği gerekli (PNG/JPG)." });
+      const uploaded = await upstream("https://api.printify.com/v1/uploads/images.json", {
+        method: "POST", headers: { ...printifyHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ file_name: fileName, contents })
+      });
+      return out(res, 201, { upload: uploaded });
+    } catch (e) { return out(res, e.status || 502, { error: e.message }); }
+  }
+
   if (req.method === "GET" && url.pathname === "/api/printify/shops") {
     try {
       const shops = await upstream("https://api.printify.com/v1/shops.json", { headers: printifyHeaders() });
