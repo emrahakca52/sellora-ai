@@ -430,7 +430,7 @@ async function route(req, res) {
   if (req.method === "GET" && url.pathname === "/api/printify/catalog/preflight") {
     const blueprintId = String(url.searchParams.get("blueprintId") || "5");
     const country = String(url.searchParams.get("country") || "TR").toUpperCase();
-    if (!/^\\d+$/.test(blueprintId) || !/^[A-Z]{2}$/.test(country))
+    if (!/^\d+$/.test(blueprintId) || !/^[A-Z]{2}$/.test(country))
       return out(res, 400, { error: "Geçerli blueprintId ve iki harfli ülke kodu gerekli." });
     try {
       const providers = await upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers.json`, { headers: printifyHeaders() });
@@ -490,7 +490,7 @@ async function route(req, res) {
       const blueprintId = 5;
       const providerId = 99;
       const margin = Number(body.margin ?? 40);
-      if (!/^\\d+$/.test(shopId) || !/^[a-f0-9]{16,40}$/i.test(uploadId) || !Number.isFinite(margin) || margin < 15 || margin > 80)
+      if (!/^\d+$/.test(shopId) || !/^[A-Za-z0-9_-]{8,128}$/.test(uploadId) || !Number.isFinite(margin) || margin < 15 || margin > 80)
         return out(res, 400, { error: "Geçerli Printify görsel kimliği gerekli; kâr marjı %15–80 arasında olmalı." });
 
       const raw = await upstream(`https://api.printify.com/v1/catalog/blueprints/${blueprintId}/print_providers/${providerId}/variants.json?show-out-of-stock=0`, { headers: printifyHeaders() });
