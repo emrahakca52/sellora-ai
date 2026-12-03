@@ -66,6 +66,67 @@ function printifyHeaders() {
   return { Authorization: `Bearer ${process.env.PRINTIFY_API_TOKEN}`, "User-Agent": "SelloraAI/1.0" };
 }
 const etsyOAuth = { state: null, verifier: null, accessToken: null, refreshToken: null, expiresAt: 0, userId: null };
+function tokenEncryptionKey() {
+  const key = Buffer.from(process.env.SUPABASE_TOKEN_ENCRYPTION_KEY || "", "base64");
+  if (key.length !== 32) throw Object.assign(new Error("SUPABASE_TOKEN_ENCRYPTION_KEY 32 bayt base64 olmalı."), { status: 503 });
+  return key;
+}
+function encryptToken(value) {
+  if (!value) return null;
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", tokenEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(String(value), "utf8"), cipher.final()]);
+  return [iv.toString("base64"), cipher.getAuthTag().toString("base64"), encrypted.toString("base64")].join(".");
+}
+function decryptToken(value) {
+  if (!value) return null;
+  const [iv, tag, data] = String(value).split(".");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", tokenEncryptionKey(), Buffer.from(iv, "base64"));
+  decipher.setAuthTag(Buffer.from(tag, "base64"));
+  return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
+}
+function supabaseConfig() {
+  const url = (process.env.SUPABASE_URL || "").replace(/\\/$/, "");
+  const key = process.env.SUPABASE_SECRET_KEY || "";
+  if (!url.startsWith("https://") || !key) throw Object.assign(new Error("Supabase URL ve sunucu gizli anahtarı tanımlı değil."), { status: 503 });
+  return { url, key };
+}
+async function supabaseRequest(table, query = "", options = {}) {
+  const { url, key } = supabaseConfig();
+  const response = await fetch(url + "/rest/v1/" + table + query, {
+    ...options,
+    signal: AbortSignal.timeout(15000),
+    headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json", ...(options.headers || {}) }
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error("Supabase veri işlemi başarısız (HTTP " + response.status + ").");
+  return body ? JSON.parse(body) : null;
+}
+async function saveEtsyTokens() {
+  if (!etsyOAuth.accessToken || !etsyOAuth.refreshToken) throw new Error("Etsy token bilgileri eksik.");
+  const row = {
+    provider: "etsy",
+    account_key: String(etsyOAuth.userId || "EmayStudio52"),
+    access_token_ciphertext: encryptToken(etsyOAuth.accessToken),
+    refresh_token_ciphertext: encryptToken(etsyOAuth.refreshToken),
+    expires_at: new Date(etsyOAuth.expiresAt).toISOString(),
+    metadata: { userId: etsyOAuth.userId, shopName: "EmayStudio52" },
+    updated_at: new Date().toISOString()
+  };
+  await supabaseRequest("integration_tokens", "?on_conflict=provider,account_key", {
+    method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(row)
+  });
+}
+async function restoreEtsyTokens() {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SECRET_KEY || !process.env.SUPABASE_TOKEN_ENCRYPTION_KEY) return;
+  const rows = await supabaseRequest("integration_tokens", "?provider=eq.etsy&select=*&limit=1");
+  if (!rows || !rows.length) return;
+  const row = rows[0];
+  etsyOAuth.accessToken = decryptToken(row.access_token_ciphertext);
+  etsyOAuth.refreshToken = decryptToken(row.refresh_token_ciphertext);
+  etsyOAuth.expiresAt = row.expires_at ? new Date(row.expires_at).getTime() : 0;
+  etsyOAuth.userId = row.metadata?.userId || row.account_key;
+}
 function etsyKey() {
   if (!process.env.ETSY_API_KEY || !process.env.ETSY_SHARED_SECRET)
     throw Object.assign(new Error("Render ortamına ETSY_API_KEY ve ETSY_SHARED_SECRET eklenmeli."), { status: 503 });
@@ -84,6 +145,7 @@ async function etsyRequest(url, options = {}) {
     etsyOAuth.refreshToken = renewed.refresh_token || etsyOAuth.refreshToken;
     etsyOAuth.expiresAt = Date.now() + Number(renewed.expires_in || 3600) * 1000;
     etsyOAuth.userId = String(renewed.access_token || "").split(".")[0] || etsyOAuth.userId;
+    await saveEtsyTokens();
   }
   return upstream(url, { ...options, headers: { "x-api-key": etsyKey(), Authorization: "Bearer " + etsyBearer(), ...(options.headers || {}) } });
 }
@@ -147,8 +209,9 @@ async function route(req, res) {
       etsyOAuth.refreshToken = token.refresh_token;
       etsyOAuth.expiresAt = Date.now() + Number(token.expires_in || 3600) * 1000;
       etsyOAuth.userId = String(token.access_token || "").split(".")[0] || null;
+      await saveEtsyTokens();
       etsyOAuth.state = null; etsyOAuth.verifier = null;
-      return out(res, 200, "<h2>Etsy yetkilendirmesi alındı.</h2><p>Bu bağlantı geçici bellekte tutuluyor. Kalıcı bağlantı için erişim/yenileme tokenlarının kalıcı depoya alınması gerekiyor.</p><p>Sellora paneline dönebilirsin.</p>", "text/html; charset=utf-8");
+      return out(res, 200, "<h2>Etsy bağlantısı başarıyla kaydedildi.</h2><p>Etsy erişim ve yenileme tokenları Supabase veritabanına şifreli olarak kaydedildi.</p><p>Sellora paneline dönebilirsin.</p>", "text/html; charset=utf-8");
     } catch (e) { return out(res, e.status || 502, "<h2>Etsy token alınamadı.</h2><p>" + String(e.message).replace(/[<>&"]/g, "") + "</p>", "text/html; charset=utf-8"); }
   }
 
@@ -422,5 +485,14 @@ async function route(req, res) {
   }
   return out(res, 404, { error: "Not found" });
 }
-http.createServer((req, res) => route(req, res).catch(err => out(res, err.status || 500, { error: err.message || "Sunucu hatası." })))
-  .listen(port, "0.0.0.0", () => console.log("Sellora AI listening on " + port));
+const server = http.createServer((req, res) => route(req, res).catch(err => out(res, err.status || 500, { error: err.message || "Sunucu hatası." })));
+async function start() {
+  try {
+    await restoreEtsyTokens();
+    console.log(etsyOAuth.accessToken ? "Etsy kalıcı bağlantısı yüklendi." : "Etsy için kayıtlı token bulunamadı.");
+  } catch (err) {
+    console.error("Supabase token yükleme hatası:", err.message);
+  }
+  server.listen(port, "0.0.0.0", () => console.log("Sellora AI listening on " + port));
+}
+start();
